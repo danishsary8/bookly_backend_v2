@@ -71,10 +71,6 @@ class KhqrPaymentService
         return $this->pendingQrs($order)->firstWhere('currency', $currency) ?? $this->createQr($order, $currency);
     }
 
-    /**
-     * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 3 seconds per order), and cancels the
-     * order once its time is over (after one last check, so a payment in the final seconds is not lost).
-     */
     /** Bakong's Open API allows 100 requests a day per token: ask about one order at most every 10 seconds. */
     private const CHECK_EVERY_SECONDS = 10;
 
@@ -95,6 +91,10 @@ class KhqrPaymentService
         return false;
     }
 
+    /**
+     * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 10 seconds per order), and cancels the
+     * order once its time is over (after one last check, so a payment in the final seconds is not lost).
+     */
     public function refresh(Order $order): Order
     {
         if ($order->payment_method !== PaymentMethod::Khqr || $order->status !== OrderStatus::Pending) {

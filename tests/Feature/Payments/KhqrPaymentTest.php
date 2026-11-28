@@ -191,7 +191,7 @@ class KhqrPaymentTest extends TestCase
         Notification::assertSentTo($this->customer, OrderPlacedNotification::class);
     }
 
-    public function test_bakong_asks_at_most_every_3_seconds_per_order(): void
+    public function test_bakong_asks_at_most_every_10_seconds_per_order(): void
     {
         $id = $this->placeKhqrOrder();
         $this->bakongMode();
@@ -240,6 +240,17 @@ class KhqrPaymentTest extends TestCase
             ->assertJsonPath('checks.payments.mode', 'bakong')
             ->assertJsonPath('checks.payments.status', 'blocked')
             ->assertJsonPath('checks.payments.token_expires_at', '2100-01-01T00:00:00+00:00');
+    }
+
+    public function test_bakong_daily_limit_shows_as_an_error_on_the_health_card_not_as_unpaid(): void
+    {
+        $id = $this->placeKhqrOrder();
+        $this->bakongMode();
+        Http::fake(['*' => Http::response(['responseCode' => 1, 'errorCode' => 17, 'responseMessage' => 'Daily request limit of 100 exceeded. Please try again tomorrow.', 'data' => null])]);
+
+        $this->asCustomer()->getJson("/api/v1/orders/{$id}/payment")->assertOk()->assertJsonPath('data.status', 'awaiting_payment');
+        $this->asToken($this->staffToken(admin: true))->getJson('/api/v1/staff/health')->assertOk()
+            ->assertJsonPath('checks.payments.status', 'error');
     }
 
     public function test_a_payment_that_arrives_after_the_cancel_is_kept_and_staff_are_told(): void
