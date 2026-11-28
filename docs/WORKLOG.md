@@ -848,3 +848,9 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - `KhqrPaymentService`: ask Bakong about an order at most every 20 s, and at most 95 times a day (Phnom Penh date); logs a warning when the daily cap is hit. Staff can still mark orders paid by hand.
 - `BakongClient` logs Bakong's answer when a payment is not found (PR #171) to confirm the cause.
 - Verified: PHP lint. Full test suite not run here (sandbox PHP too old for the lock file); test gap updated 4 s → 21 s.
+
+## 2026-11-29 — Bakong daily-limit reply + 10-second check gap
+- The per-order Bakong check gap is now 10 seconds (PR #175); the pay page tells shoppers to wait 10–20 seconds after paying (frontend PR #203). The 20 s / 5 s notes above are superseded.
+- Bug fix: Bakong answers HTTP 200 with errorCode 17 when the token's 100 daily requests are used. `BakongClient` treated that as "not paid" and the Health card kept saying "Bakong connected"; it now throws `BakongUnavailable('error')`, so the card shows "Bakong answered with an error" and Render logs a warning.
+- Cleanup: `refresh()`'s doc comment was separated from the method by the new constants and still said 3 seconds; moved back and corrected. Test renamed to `..._every_10_seconds_...`; new test for the daily-limit reply.
+- Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
