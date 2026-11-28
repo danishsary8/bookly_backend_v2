@@ -75,8 +75,8 @@ class KhqrPaymentService
      * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 3 seconds per order), and cancels the
      * order once its time is over (after one last check, so a payment in the final seconds is not lost).
      */
-    /** Bakong's Open API allows 100 requests a day per token: ask about one order at most every 20 seconds. */
-    private const CHECK_EVERY_SECONDS = 20;
+    /** Bakong's Open API allows 100 requests a day per token: ask about one order at most every 5 seconds. */
+    private const CHECK_EVERY_SECONDS = 5;
 
     /** Stop a little under Bakong's daily limit; staff can still mark orders paid by hand. */
     private const DAILY_CHECKS = 95;
