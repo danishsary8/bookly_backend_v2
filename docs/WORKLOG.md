@@ -854,3 +854,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Bug fix: Bakong answers HTTP 200 with errorCode 17 when the token's 100 daily requests are used. `BakongClient` treated that as "not paid" and the Health card kept saying "Bakong connected"; it now throws `BakongUnavailable('error')`, so the card shows "Bakong answered with an error" and Render logs a warning.
 - Cleanup: `refresh()`'s doc comment was separated from the method by the new constants and still said 3 seconds; moved back and corrected. Test renamed to `..._every_10_seconds_...`; new test for the daily-limit reply.
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
+
+- 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
