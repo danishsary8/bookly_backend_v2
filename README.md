@@ -18,6 +18,29 @@ Staff run the shop from a back office. English and Khmer, US dollars and riel.
 
 [![The Bookly API docs page](docs/images/docs-page.png)](https://bookly-api-zasc.onrender.com/docs)
 
+## 👤 About this project
+
+I'm **Danish Sary**, a software development student aiming to become an API developer. I designed and built this API
+on my own, together with the [shop website](https://github.com/danishsary8/bookly_frontend): the database (65 tables),
+the endpoints, payments, security, tests and deployment.
+
+**How I worked.** I used AI coding assistants for parts of the implementation, the way many teams do today. I set the
+requirements and the design, reviewed every change, and kept the API covered by over 1,000 automated tests that run on
+every push. I can walk through any endpoint and explain the decisions behind it.
+
+**Problems I solved along the way**
+- **Fresh dashboard numbers without slowing the server:** dashboard figures are cached, but every cache key carries
+  a version that order, payment and return changes bump, so a new order shows on the next refresh. A test proves it.
+- **A security hole in my own demo:** the one-click demo customer on the docs page could place real orders and hold
+  real stock. I found it, blocked ordering, cancelling, paying and returns for that account, and added a test that
+  fails without the fix.
+- **Bundle pricing that adds up:** "any N books for $P" groups the dearest books first and spreads each bundle's
+  discount over its lines, so the line discounts always add up to the order discount and refunds stay correct.
+- **Bulk price changes with undo:** one planner serves both the preview and the save, so what an admin confirms is
+  exactly what is stored, and every change can be restored from the audit log.
+- **Payments with Bakong KHQR:** real KHQR codes with a 15-minute window, checked against Bakong, with repeated
+  wrong-amount reports throttled so they don't flood the logs.
+
 ## At a glance
 
 | | |
