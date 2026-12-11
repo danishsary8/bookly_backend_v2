@@ -856,3 +856,9 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+## Dependency security update (done, 2026-12-11)
+Branch: `fix/composer-advisories`. `composer audit` found 14 advisories in 3 packages; bumped within existing constraints:
+laravel/framework 13.44.1 -> 13.46.0, guzzlehttp/guzzle 8.6.0 -> 8.7.0 (+ psr7 3.6.1), nesbot/carbon 3.15.1 -> 3.15.2. `composer audit`: clean.
+- Laravel 13.46 makes `TRUSTED_PROXIES='*'` trust only the calling address. `TrustedProxiesTest` used to show `*` letting a visitor fake their IP; it now asserts the faked IP is ignored. Production default (`REMOTE_ADDR`) unchanged.
+- Verified: pint clean, full suite 1060/1060 passing (local run was on PHP 8.3 with `--ignore-platform-req=php`; CI uses 8.4).
