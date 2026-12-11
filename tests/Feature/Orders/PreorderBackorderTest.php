@@ -4,12 +4,14 @@ namespace Tests\Feature\Orders;
 
 use App\Enums\BookFormat;
 use App\Enums\OrderStatus;
+use App\Enums\PaymentStatus;
 use App\Models\BookVariant;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Models\StaffUser;
 use App\Notifications\OrderReadyToShipNotification;
+use App\Notifications\PaidOrderCancelledNotification;
 use App\Notifications\PreorderDelayedNotification;
 use App\Notifications\PreorderReleasedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -396,5 +398,41 @@ class PreorderBackorderTest extends TestCase
         Notification::assertSentToTimes($customer2, PreorderReleasedNotification::class, 1);
 
         Carbon::setTestNow();
+    }
+
+    public function test_cancelling_a_paid_waiting_order_tells_staff_to_refund_the_money(): void
+    {
+        $staff = StaffUser::factory()->create();
+        $variant = BookVariant::factory()->format(BookFormat::Paperback)->create([
+            'price_usd' => '15.00', 'stock_quantity' => 0, 'allow_backorder' => true,
+        ]);
+        $this->addToCart($variant, 1);
+        $order = Order::find($this->checkout(['payment_method' => 'khqr'], 'paid-cancel')->assertCreated()->json('data.id'));
+
+        // The KHQR payment went through, so the money is with the shop.
+        $order->payments()->update(['status' => PaymentStatus::Succeeded]);
+        $order->update(['status' => OrderStatus::Paid]);
+
+        $this->postJson("/api/v1/orders/{$order->id}/cancel", ['reason' => 'Too slow'])->assertOk();
+
+        $this->assertTrue(
+            $order->statusHistory()->where('note', 'like', '%refund the customer%')->exists(),
+            'The order history must say the paid money has to be refunded.',
+        );
+        Notification::assertSentTo($staff, PaidOrderCancelledNotification::class, fn ($n) => $n->databaseType($staff) === 'paid_after_cancel'
+            && $n->toArray($staff)['order_id'] === $order->id);
+    }
+
+    public function test_cancelling_an_unpaid_order_sends_no_refund_alert(): void
+    {
+        StaffUser::factory()->create();
+        $variant = BookVariant::factory()->format(BookFormat::Paperback)->create(['price_usd' => '15.00', 'stock_quantity' => 3]);
+        $this->addToCart($variant, 1);
+        $order = Order::find($this->checkout([], 'unpaid-cancel')->assertCreated()->json('data.id'));
+
+        $this->postJson("/api/v1/orders/{$order->id}/cancel")->assertOk();
+
+        Notification::assertNotSentTo(StaffUser::all(), PaidOrderCancelledNotification::class);
+        $this->assertFalse($order->statusHistory()->where('note', 'like', '%refund the customer%')->exists());
     }
 }

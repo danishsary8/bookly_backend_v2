@@ -9,6 +9,7 @@ use App\Models\Offer;
 use App\Models\Order;
 use App\Models\StaffUser;
 use App\Notifications\OrderStatusChangedNotification;
+use App\Notifications\PaidOrderCancelledNotification;
 use App\Services\Admin\AuditLogger;
 use App\Services\Credit\CreditWallet;
 use App\Services\Credit\Referrals;
@@ -18,6 +19,7 @@ use App\Services\Rewards\RewardCoupons;
 use App\Services\Telegram\CustomerOrderUpdates;
 use App\Support\SafeNotifier;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 /** Every order status change goes through here so stock, coupons, payments and history stay consistent. */
@@ -156,6 +158,17 @@ class OrderStatusService
         }
 
         $order->payments()->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Failed]);
+        // Money already collected (a paid order waiting for stock) is not given back by the system: tell staff.
+        foreach ($order->payments()->where('status', PaymentStatus::Succeeded)->get() as $paid) {
+            $order->statusHistory()->create([
+                'status' => $order->status,
+                'note' => "Cancelled after payment ({$paid->amount} {$paid->currency}): refund the customer by hand.",
+                'changed_by_staff_id' => $staff?->id,
+            ]);
+            Notification::send(StaffUser::active()->get(), new PaidOrderCancelledNotification([
+                'order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => (string) $paid->amount, 'currency' => $paid->currency,
+            ]));
+        }
         if ($order->credit_used_cents > 0) {
             app(CreditWallet::class)->move($order->customer, $order->credit_used_cents, 'order-cancel:'.$order->id);
         }

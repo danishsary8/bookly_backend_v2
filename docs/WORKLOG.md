@@ -856,3 +856,9 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+## Refund alert when a paid order is cancelled (done, 2026-12-11)
+Branch: `fix/refund-alert-on-paid-cancel`.
+- Bug: a customer (or staff) can cancel a paid KHQR order that is still waiting for stock. Cancelling marked only *pending* payments failed; the succeeded payment stayed as-is with no note and no alert, so the money could silently never be refunded.
+- Fix: `OrderStatusService::undoOrder` adds an order-history note ("Cancelled after payment (…): refund the customer by hand.") and sends staff `PaidOrderCancelledNotification` (database type `paid_after_cancel`, so the admin bell already links it to the order). No automatic refund (KHQR refunds are manual).
+- Tests: `PreorderBackorderTest` +2 (paid cancel alerts staff; unpaid cancel sends nothing). The first failed before the fix.
