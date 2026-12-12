@@ -856,3 +856,8 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+### Fix: audit log filter lists broke once cached (2026-12-12)
+- Bug: the second load of `GET /staff/audit-logs` within 2 minutes returned `meta.entity_types/actions/actors` as `{"__PHP_Incomplete_Class_Name": "Illuminate\\Support\\Collection"}`, because `cache.serializable_classes` is false. The admin Audit log page then crashed ("actors.map is not a function").
+- Fix: `AuditLogController` caches plain arrays (`->all()`, actors mapped to `{id, name}`).
+- Test: `ExchangeRateAndAuditLogTest::test_audit_log_filter_lists_stay_lists_when_read_back_from_the_cache` (serializing array store; failed before, passes after). Other `Cache::remember` endpoints probed twice live: no other broken output.
