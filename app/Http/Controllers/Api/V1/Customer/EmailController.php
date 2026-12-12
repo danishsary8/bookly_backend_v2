@@ -81,7 +81,7 @@ class EmailController extends Controller
 
         $email = $this->otp->verifyEmailChange($customer, $data['code']);
         if ($email === null) {
-            return response()->json(['message' => 'The code is invalid or has expired.', 'errors' => ['code' => ['The code is invalid or has expired.']]], 422);
+            return response()->json(['message' => __('messages.code_invalid'), 'errors' => ['code' => [__('messages.code_invalid')]]], 422);
         }
         if ($this->taken($email, $customer)) {
             return response()->json(['message' => self::EMAIL_TAKEN], 422);

@@ -36,6 +36,27 @@ class CustomerAuthTest extends TestCase
         return $code;
     }
 
+    public function test_sign_in_and_code_errors_come_in_the_customers_language(): void
+    {
+        $active = Customer::factory()->create(['email' => 'kh@example.com', 'password_hash' => 'rightpass1']);
+        Customer::factory()->create(['email' => 'off@example.com', 'password_hash' => 'rightpass1', 'is_active' => false]);
+        $km = fn (string $key) => __($key, [], 'km');
+
+        $this->withHeader('Accept-Language', 'km')->postJson('/api/v1/auth/login', ['email' => 'kh@example.com', 'password' => 'wrongpass1'])
+            ->assertUnauthorized()->assertJson(['message' => $km('messages.login_invalid')]);
+        $this->withHeader('Accept-Language', 'km')->postJson('/api/v1/auth/login', ['email' => 'off@example.com', 'password' => 'rightpass1'])
+            ->assertForbidden()->assertJson(['message' => $km('messages.account_deactivated')]);
+        $this->withHeader('Accept-Language', 'km')->postJson('/api/v1/auth/reset-password', ['email' => 'kh@example.com', 'code' => '000000', 'password' => 'Newpass-123x', 'password_confirmation' => 'Newpass-123x'])
+            ->assertUnprocessable()->assertJson(['message' => $km('messages.code_invalid')]);
+
+        // English stays as it was.
+        $this->withHeader('Accept-Language', 'en')->postJson('/api/v1/auth/login', ['email' => 'kh@example.com', 'password' => 'wrongpass1'])->assertJson(['message' => 'Invalid email or password.']);
+        foreach (['login_invalid', 'account_deactivated', 'code_invalid'] as $key) {
+            $this->assertNotSame($km('messages.'.$key), __('messages.'.$key, [], 'en'));
+        }
+        $this->assertNotNull($active);
+    }
+
     public function test_register_creates_unverified_customer_returns_token_and_emails_a_code(): void
     {
         $response = $this->postJson('/api/v1/auth/register', [

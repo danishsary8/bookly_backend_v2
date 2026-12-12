@@ -52,4 +52,7 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'login_invalid' => 'Invalid email or password.',
+    'account_deactivated' => 'This account has been deactivated. Please contact support.',
+    'code_invalid' => 'The code is invalid or has expired.',
 ];

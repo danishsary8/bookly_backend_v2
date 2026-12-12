@@ -856,3 +856,7 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+## 2026-12-12 — Sign-in and code errors in Khmer (branch `fix/auth-errors-in-khmer`)
+- Customer sign-in errors were fixed English text, and the storefront shows the server's text as-is, so Khmer customers saw English. Now translated (en + km): wrong email or password (`messages.login_invalid`), deactivated account (`messages.account_deactivated`, email and social sign-in), invalid or expired code (`messages.code_invalid`, email verify, password reset, email change). Same response shape and status codes.
+- Test: `CustomerAuthTest::test_sign_in_and_code_errors_come_in_the_customers_language` (failed before, passes now). Browser (390×844, Khmer, wrong password): English before, Khmer after. Pint passed; full suite passed apart from the known TrustedProxies test. About 20 other customer messages are still English (sessions, reviews, wishlist, social sign-in details).
