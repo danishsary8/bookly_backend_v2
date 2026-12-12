@@ -856,3 +856,7 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+## 2026-12-12 — Wrong current password error in Khmer (branch `fix/current-password-error-in-khmer`)
+- `PUT /me/password` with a wrong current password answered a fixed English `message`, so Khmer customers saw English and the form found the field only by matching the English words. It is now a validation error on `current_password` from `messages.current_password_incorrect` (en + km).
+- Test: `CustomerProfileTest::test_a_wrong_current_password_is_a_field_error_in_the_customers_language` (failed before: no `current_password` error; passes now). Browser (390×844, Khmer): the Khmer message shows under the current password box; before, the English text did. Pint passed; full suite passed apart from the known TrustedProxies test (local vendor is on the newer Laravel).
