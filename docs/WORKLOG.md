@@ -856,3 +856,9 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+## Staff 2FA codes one-use across all checks (done, 2026-12-12)
+Branch: `fix/totp-single-use-everywhere`.
+- Bug: strict deletes kept their own "used code" key (`used-totp:staff:…`) while sign-in and customer actions use `staff-totp-used:…`, so a code just used to sign in could approve a permanent delete within its window. The check was also `has` then `put`, so two parallel requests could both pass.
+- Fix: `StrictDeleteService::verifyFreshTotpCode` uses the shared key with atomic `Cache::add`.
+- Test: `StrictDeleteTest::test_a_code_already_used_to_sign_in_cannot_approve_a_delete` (204 before the fix, 422 after).

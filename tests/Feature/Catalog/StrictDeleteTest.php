@@ -10,6 +10,7 @@ use App\Models\Series;
 use App\Models\StaffUser;
 use App\Services\Auth\TotpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Tests\Concerns\ActsAsStaff;
 use Tests\TestCase;
@@ -80,6 +81,21 @@ class StrictDeleteTest extends TestCase
         ]);
         $response->assertStatus(204);
         $this->assertSoftDeleted('books', ['id' => $book->id]);
+    }
+
+    public function test_a_code_already_used_to_sign_in_cannot_approve_a_delete(): void
+    {
+        [$admin, $token] = $this->createAdmin();
+        $book = Book::factory()->create(['title' => 'Dune']);
+        $code = $this->validCode();
+
+        // The staff sign-in / 2FA step marks a code as used like this (AuthController).
+        Cache::add("staff-totp-used:{$admin->id}:{$code}", true, now()->addSeconds(120));
+
+        $this->asToken($token)->deleteJson("/api/v1/staff/books/{$book->id}", [
+            'confirm' => 'Dune', 'password' => 'AdminPassword123!', 'code' => $code,
+        ])->assertStatus(422)->assertJsonPath('errors.code.0', 'Invalid authentication code.');
+        $this->assertDatabaseHas('books', ['id' => $book->id, 'deleted_at' => null]);
     }
 
     public function test_strict_delete_locks_out_after_five_failed_2fa_attempts(): void
