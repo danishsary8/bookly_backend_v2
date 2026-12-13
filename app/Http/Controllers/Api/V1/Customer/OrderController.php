@@ -98,7 +98,7 @@ class OrderController extends Controller
     {
         $found = $request->user()->orders()->with(Order::documentRelations())->findOrFail($order);
         if ($found->status === OrderStatus::Cancelled) {
-            throw ValidationException::withMessages(['order' => 'A cancelled order has no invoice.']);
+            throw ValidationException::withMessages(['order' => __('messages.cancelled_order_no_invoice')]);
         }
 
         return new OrderDocumentResource($found);

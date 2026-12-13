@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-13 — Bug fix: order and payment errors came back in English for Khmer shoppers (order can't be cancelled, cancelled order has no invoice, order no longer waiting for payment, pay time over, riel unavailable, payment method unavailable). They now use `__('messages.*')` in en and km. Test: `CustomerOrdersTest::test_order_and_payment_errors_come_in_the_customers_language`. Khmer wording should be checked by a Khmer speaker.

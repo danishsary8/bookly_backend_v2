@@ -65,7 +65,7 @@ class KhqrPaymentService
     {
         $order = $this->refresh($order);
         if ($order->status !== OrderStatus::Pending) {
-            throw ValidationException::withMessages(['order' => 'This order is no longer waiting for payment.']);
+            throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
         }
 
         return $this->pendingQrs($order)->firstWhere('currency', $currency) ?? $this->createQr($order, $currency);
@@ -127,7 +127,7 @@ class KhqrPaymentService
         $order = $this->refresh($order);
         $payment = $order->status === OrderStatus::Pending ? $this->pendingQrs($order)->first() : null;
         if ($payment === null) {
-            throw ValidationException::withMessages(['order' => 'This order is no longer waiting for payment.']);
+            throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
         }
 
         return $this->markPaid($order, $payment, ['simulated' => true, 'amount' => $payment->amount, 'currency' => $payment->currency], 'KHQR (test, no real money)');
@@ -248,13 +248,13 @@ class KhqrPaymentService
     {
         $amount = $currency === 'USD' ? $order->externalPaymentAmount() : $this->currency->usdToKhr($order->externalPaymentAmount());
         if ($amount === null) {
-            throw ValidationException::withMessages(['currency' => 'Paying in riel is not available right now (no exchange rate). Please pay in USD.']);
+            throw ValidationException::withMessages(['currency' => __('messages.khr_unavailable')]);
         }
 
         $expires = $this->deadline($order);
         $created = now();
         if ($expires->lessThanOrEqualTo($created)) {
-            throw ValidationException::withMessages(['order' => 'The time to pay this order is over.']);
+            throw ValidationException::withMessages(['order' => __('messages.payment_time_over')]);
         }
 
         $qr = KhqrBuilder::build(

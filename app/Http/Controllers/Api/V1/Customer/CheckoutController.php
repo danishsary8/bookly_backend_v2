@@ -108,7 +108,7 @@ class CheckoutController extends Controller
 
         $method = PaymentMethod::from($data['payment_method']);
         if (! ($method === PaymentMethod::Cod || ($method === PaymentMethod::Khqr && config('payments.khqr.enabled')))) {
-            throw ValidationException::withMessages(['payment_method' => 'This payment method is not available. Choose cash on delivery or KHQR.']);
+            throw ValidationException::withMessages(['payment_method' => __('messages.payment_method_unavailable')]);
         }
 
         $deliveryNote = isset($data['delivery_note']) ? trim((string) $data['delivery_note']) : null;

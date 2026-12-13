@@ -52,4 +52,10 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'order_not_awaiting_payment' => 'This order is no longer waiting for payment.',
+    'khr_unavailable' => 'Paying in riel is not available right now (no exchange rate). Please pay in USD.',
+    'payment_time_over' => 'The time to pay this order is over.',
+    'order_not_cancellable' => 'This order can no longer be cancelled. Please contact support.',
+    'cancelled_order_no_invoice' => 'A cancelled order has no invoice.',
+    'payment_method_unavailable' => 'This payment method is not available. Choose cash on delivery or KHQR.',
 ];
