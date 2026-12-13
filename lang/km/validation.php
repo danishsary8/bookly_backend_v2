@@ -2,6 +2,23 @@
 
 return [
     'accepted' => 'ត្រូវតែទទួលយក :attribute។',
+    'array' => ':attribute ត្រូវតែជាបញ្ជី។',
+    'between' => [
+        'array' => ':attribute ត្រូវតែមានពី :min ដល់ :max ធាតុ។',
+        'numeric' => ':attribute ត្រូវតែនៅចន្លោះ :min និង :max។',
+        'string' => ':attribute ត្រូវតែមានពី :min ដល់ :max តួអក្សរ។',
+    ],
+    'boolean' => ':attribute ត្រូវតែជា បាទ/ចាស ឬ ទេ។',
+    'exists' => ':attribute ដែលបានជ្រើសរើសមិនត្រឹមត្រូវទេ។',
+    'gte' => [
+        'numeric' => ':attribute ត្រូវតែធំជាង ឬស្មើ :value។',
+        'string' => ':attribute ត្រូវតែមានយ៉ាងហោចណាស់ :value តួអក្សរ។',
+    ],
+    'integer' => ':attribute ត្រូវតែជាចំនួនគត់។',
+    'present' => 'ត្រូវតែមាន :attribute។',
+    'required_if' => 'សូមបញ្ចូល :attribute នៅពេល :other គឺ :value។',
+    'required_with' => 'សូមបញ្ចូល :attribute នៅពេលមាន :values។',
+    'url' => ':attribute ត្រូវតែជាតំណភ្ជាប់ត្រឹមត្រូវ។',
     'after' => ':attribute ត្រូវតែជាកាលបរិច្ឆេទបន្ទាប់ពី :date។',
     'confirmed' => 'ការបញ្ជាក់ :attribute មិនត្រូវគ្នាទេ។',
     'date' => ':attribute មិនមែនជាកាលបរិច្ឆេទត្រឹមត្រូវទេ។',
@@ -9,10 +26,12 @@ return [
     'email' => ':attribute ត្រូវតែជាអាសយដ្ឋានអ៊ីមែលត្រឹមត្រូវ។',
     'in' => ':attribute ដែលបានជ្រើសរើសមិនត្រឹមត្រូវទេ។',
     'max' => [
+        'array' => ':attribute មិនត្រូវមានលើសពី :max ធាតុឡើយ។',
         'numeric' => ':attribute មិនត្រូវលើសពី :max ឡើយ។',
         'string' => ':attribute មិនត្រូវលើសពី :max តួអក្សរឡើយ។',
     ],
     'min' => [
+        'array' => ':attribute ត្រូវតែមានយ៉ាងហោចណាស់ :min ធាតុ។',
         'numeric' => ':attribute ត្រូវតែយ៉ាងហោចណាស់ :min។',
         'string' => ':attribute ត្រូវតែមានយ៉ាងហោចណាស់ :min តួអក្សរ។',
     ],
