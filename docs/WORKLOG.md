@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-13 — Bug fix: a route id bigger than any database id (e.g. `/api/v1/books/99999999999999999999`, which bots try) answered 500 (PHP int argument TypeError, or Postgres "value out of range" from route-model binding). New `RejectImpossibleIds` middleware on the api group, ahead of `SubstituteBindings`, answers 404 for any all-digit route parameter above PHP_INT_MAX (= bigint max). Test: `NotFoundResponseTest::test_an_id_too_big_to_exist_answers_404_not_500`.
