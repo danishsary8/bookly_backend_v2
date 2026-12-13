@@ -43,13 +43,13 @@ class SessionController extends Controller
     {
         $customer = $request->user();
         if ($id === $customer->currentAccessToken()?->id) {
-            return response()->json(['message' => 'To sign out of this device, use Sign out.'], 422);
+            return response()->json(['message' => __('messages.session_use_sign_out')], 422);
         }
         $deleted = $customer->tokens()->whereKey($id)->delete();
 
         return $deleted
             ? response()->json(['message' => 'Signed out of that device.'])
-            : response()->json(['message' => 'That device is already signed out.'], 404);
+            : response()->json(['message' => __('messages.session_already_signed_out')], 404);
     }
 
     /** Signs out every device except this one. */

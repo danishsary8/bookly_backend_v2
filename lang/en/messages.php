@@ -52,4 +52,6 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'session_use_sign_out' => 'To sign out of this device, use Sign out.',
+    'session_already_signed_out' => 'That device is already signed out.',
 ];

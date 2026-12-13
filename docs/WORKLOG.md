@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-13 — Bug fix: the two device sign-out errors on the account page ("That device is already signed out.", "To sign out of this device, use Sign out.") came back in English for Khmer shoppers. They now use `__('messages.session_*')` in en and km. Test: `CustomerSessionsTest::test_device_sign_out_errors_come_in_the_customers_language`.
