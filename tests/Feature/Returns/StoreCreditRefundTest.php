@@ -151,8 +151,8 @@ class StoreCreditRefundTest extends TestCase
         $code = Coupon::sole()->code;
         $other = Customer::factory()->create();
 
-        $this->assertSame(CouponService::NOT_FOUND, $this->couponError($other, $code));
-        $this->assertSame(CouponService::NOT_FOUND, $this->couponError($other, 'NO-SUCH-CODE'));
+        $this->assertSame(CouponService::notFoundMessage(), $this->couponError($other, $code));
+        $this->assertSame(CouponService::notFoundMessage(), $this->couponError($other, 'NO-SUCH-CODE'));
         $this->assertNull($this->couponError($this->customer, $code));
     }
 

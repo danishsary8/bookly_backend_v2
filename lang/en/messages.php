@@ -52,4 +52,12 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'coupon_not_found' => 'This coupon code is not valid.',
+    'coupon_inactive' => 'This coupon is not active.',
+    'coupon_not_started' => 'This coupon is not valid yet.',
+    'coupon_expired' => 'This coupon has expired.',
+    'coupon_used_up' => 'This coupon has reached its usage limit.',
+    'coupon_min_order' => 'Order subtotal must be at least :amount.',
+    'coupon_already_used' => 'You have already used this coupon.',
+    'coupon_empty_cart' => 'Add items to your cart before using a coupon.',
 ];

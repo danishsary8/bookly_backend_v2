@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-13 — Bug fix: coupon errors came back in English for Khmer shoppers (unknown code, expired, not active, not started, used up, minimum order, already used, empty cart). They now use `__('messages.coupon_*')` in en and km. `CouponService::NOT_FOUND` became `notFoundMessage()`, so the wrong-guess lock still counts unknown codes whatever the language. Test: `CouponTest::test_coupon_errors_come_in_the_customers_language_and_wrong_guesses_still_lock`. Khmer wording should be checked by a Khmer speaker.

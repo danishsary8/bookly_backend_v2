@@ -323,7 +323,7 @@ class CheckoutService
 
         if ($couponCode !== null && $couponCode !== '') {
             if ($subtotal === 0) {
-                throw ValidationException::withMessages(['coupon_code' => 'Add items to your cart before using a coupon.']);
+                throw ValidationException::withMessages(['coupon_code' => __('messages.coupon_empty_cart')]);
             }
             try {
                 ['coupon' => $coupon, 'discount_cents' => $couponDiscount] = $this->coupons->evaluate($customer, $couponCode, $subtotal);

@@ -67,11 +67,11 @@ class Coupon extends Model
     public function unusableReason(string $subtotal): ?string
     {
         return match (true) {
-            ! $this->is_active => 'This coupon is not active.',
-            $this->starts_at !== null && $this->starts_at->isFuture() => 'This coupon is not valid yet.',
-            $this->expires_at !== null && $this->expires_at->isPast() => 'This coupon has expired.',
-            $this->max_uses !== null && $this->used_count >= $this->max_uses => 'This coupon has reached its usage limit.',
-            $this->min_order_amount !== null && Money::toCents($subtotal) < Money::toCents($this->min_order_amount) => "Order subtotal must be at least {$this->min_order_amount}.",
+            ! $this->is_active => __('messages.coupon_inactive'),
+            $this->starts_at !== null && $this->starts_at->isFuture() => __('messages.coupon_not_started'),
+            $this->expires_at !== null && $this->expires_at->isPast() => __('messages.coupon_expired'),
+            $this->max_uses !== null && $this->used_count >= $this->max_uses => __('messages.coupon_used_up'),
+            $this->min_order_amount !== null && Money::toCents($subtotal) < Money::toCents($this->min_order_amount) => __('messages.coupon_min_order', ['amount' => $this->min_order_amount]),
             default => null,
         };
     }
