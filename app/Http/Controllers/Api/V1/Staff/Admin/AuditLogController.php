@@ -79,10 +79,12 @@ class AuditLogController extends Controller
                 'per_page' => $page->perPage(),
                 'total' => $page->total(),
                 // Distinct values for filter dropdowns (cached for 2 minutes per source to avoid 3 full union scans on every load).
+                // Plain arrays only: the cache refuses to rebuild objects (cache.serializable_classes = false).
                 ...Cache::remember("audit-meta:{$source}", 120, fn () => [
-                    'entity_types' => (clone $base)->distinct()->orderBy('entity_type')->pluck('entity_type'),
-                    'actions' => (clone $base)->distinct()->orderBy('action')->pluck('action'),
-                    'actors' => (clone $base)->join('staff_users as staff', 'staff.id', '=', 'events.staff_user_id')->select('staff.id', 'staff.name')->distinct()->orderBy('staff.name')->get(),
+                    'entity_types' => (clone $base)->distinct()->orderBy('entity_type')->pluck('entity_type')->all(),
+                    'actions' => (clone $base)->distinct()->orderBy('action')->pluck('action')->all(),
+                    'actors' => (clone $base)->join('staff_users as staff', 'staff.id', '=', 'events.staff_user_id')->select('staff.id', 'staff.name')->distinct()->orderBy('staff.name')->get()
+                        ->map(fn (object $row) => ['id' => (int) $row->id, 'name' => $row->name])->all(),
                 ]),
                 'timezone' => $timezone,
                 'sources' => ['audit', 'inventory', 'orders'],

@@ -6,6 +6,7 @@ use App\Models\Author;
 use App\Models\BookVariant;
 use App\Models\StaffUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\Concerns\ActsAsStaff;
 use Tests\TestCase;
 
@@ -62,5 +63,21 @@ class ExchangeRateAndAuditLogTest extends TestCase
         $this->asToken($admin)->getJson('/api/v1/staff/audit-logs?from='.now('Asia/Phnom_Penh')->addDay()->toDateString())->assertJsonCount(0, 'data');
 
         $this->asToken($staffToken)->getJson('/api/v1/staff/audit-logs')->assertForbidden();
+    }
+
+    public function test_audit_log_filter_lists_stay_lists_when_read_back_from_the_cache(): void
+    {
+        // Real stores serialize, and config/cache.php refuses to rebuild objects from the cache.
+        config(['cache.stores.array.serialize' => true]);
+        Cache::purge('array');
+        $adminUser = StaffUser::factory()->admin()->withTwoFactor()->create(['name' => 'Owner']);
+        $admin = $adminUser->createToken('t', $adminUser->tokenAbilities())->plainTextToken;
+        $this->asToken($admin)->postJson('/api/v1/staff/exchange-rates', ['rate' => '4100'])->assertCreated();
+
+        $this->asToken($admin)->getJson('/api/v1/staff/audit-logs')->assertOk();
+        $this->asToken($admin)->getJson('/api/v1/staff/audit-logs')->assertOk()
+            ->assertJsonPath('meta.entity_types', ['exchange_rate'])
+            ->assertJsonPath('meta.actions', ['exchange_rate.created'])
+            ->assertJsonPath('meta.actors', [['id' => $adminUser->id, 'name' => 'Owner']]);
     }
 }
