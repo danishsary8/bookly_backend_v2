@@ -70,4 +70,7 @@ return [
     'current_password_incorrect' => 'Current password is incorrect.',
     'session_use_sign_out' => 'To sign out of this device, use Sign out.',
     'session_already_signed_out' => 'That device is already signed out.',
+    'account_no_email' => 'Your account has no email address.',
+    'email_code_limit' => 'You have asked for :count codes in the last hour. Try again in :minutes min.',
+    'email_taken_by_other_account' => 'This email is already used by another Bookly account. Leave it empty or use another one.',
 ];

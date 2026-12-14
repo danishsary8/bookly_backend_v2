@@ -140,7 +140,7 @@ class SocialAuthController extends Controller
 
         $holder = $email !== null ? $this->claims->holder($email, $unfinished) : null;
         if ($holder !== null && $this->claims->keeps($holder)) {
-            throw ValidationException::withMessages(['email' => 'This email is already used by another Bookly account. Leave it empty or use another one.']);
+            throw ValidationException::withMessages(['email' => __('messages.email_taken_by_other_account')]);
         }
         // With Telegram, a typed email Facebook didn't vouch for is only added once its code comes back.
         $pending = $byTelegram && $email !== null && ! $emailProven ? $email : null;

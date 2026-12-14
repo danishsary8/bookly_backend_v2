@@ -178,7 +178,7 @@ class AuthController extends Controller
         $customer = $request->user();
 
         if ($customer->email === null) {
-            return response()->json(['message' => 'Your account has no email address.'], 422);
+            return response()->json(['message' => __('messages.account_no_email')], 422);
         }
         if ($customer->hasVerifiedEmail()) {
             return response()->json(['message' => 'Email is already verified.']);
@@ -200,7 +200,7 @@ class AuthController extends Controller
         $customer = $request->user();
 
         if ($customer->email === null) {
-            throw ValidationException::withMessages(['email' => 'Your account has no email address.']);
+            throw ValidationException::withMessages(['email' => __('messages.account_no_email')]);
         }
         if (! $customer->hasVerifiedEmail()) {
             $this->otp->issue($customer, VerificationPurpose::EmailVerify);
