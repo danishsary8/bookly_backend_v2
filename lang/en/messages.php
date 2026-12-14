@@ -68,4 +68,6 @@ return [
     'coupon_already_used' => 'You have already used this coupon.',
     'coupon_empty_cart' => 'Add items to your cart before using a coupon.',
     'current_password_incorrect' => 'Current password is incorrect.',
+    'session_use_sign_out' => 'To sign out of this device, use Sign out.',
+    'session_already_signed_out' => 'That device is already signed out.',
 ];

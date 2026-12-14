@@ -69,6 +69,22 @@ class CustomerSessionsTest extends TestCase
         $this->assertSame(1, $dara->tokens()->count());
     }
 
+    public function test_device_sign_out_errors_come_in_the_customers_language(): void
+    {
+        Customer::factory()->create(['email' => 'dara@example.test', 'password_hash' => 'Secret123', 'email_verified_at' => now()]);
+        $laptop = $this->signIn('dara@example.test', self::CHROME_WINDOWS, '203.0.113.7');
+        $phone = $this->signIn('dara@example.test', self::SAFARI_IPHONE, '198.51.100.9');
+        $km = ['Accept-Language' => 'km'];
+        $phoneId = (int) explode('|', $phone)[0];
+        $laptopId = (int) explode('|', $laptop)[0];
+
+        $this->as($laptop)->deleteJson("/api/v1/me/sessions/{$phoneId}", [], $km)->assertOk();
+        $this->as($laptop)->deleteJson("/api/v1/me/sessions/{$phoneId}", [], $km)->assertNotFound()
+            ->assertJsonPath('message', 'ឧបករណ៍នោះបានចាកចេញរួចហើយ។');
+        $this->as($laptop)->deleteJson("/api/v1/me/sessions/{$laptopId}", [], $km)->assertUnprocessable()
+            ->assertJsonPath('message', 'ដើម្បីចាកចេញពីឧបករណ៍នេះ សូមប្រើប៊ូតុង ចាកចេញ។');
+    }
+
     public function test_a_customer_cannot_sign_out_someone_elses_device(): void
     {
         Customer::factory()->create(['email' => 'dara@example.test', 'password_hash' => 'Secret123', 'email_verified_at' => now()]);
