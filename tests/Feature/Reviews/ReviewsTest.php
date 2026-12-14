@@ -50,6 +50,25 @@ class ReviewsTest extends TestCase
         $this->assertSame($order->items[0]->id, Review::sole()->order_item_id);
     }
 
+    public function test_review_errors_follow_the_customer_language(): void
+    {
+        $km = ['Accept-Language' => 'km'];
+        $url = "/api/v1/books/{$this->paperback->book_id}/reviews";
+
+        $this->postJson($url, ['rating' => 5, 'comment' => 'Loved it'], $km)
+            ->assertForbidden()->assertJsonPath('message', __('messages.review_needs_delivery', [], 'km'));
+
+        $this->deliveredOrder($this->customer, [[$this->paperback, 1]]);
+        $this->review()->assertCreated();
+        $this->postJson($url, ['rating' => 4, 'comment' => 'Again'], $km)
+            ->assertStatus(409)->assertJsonPath('message', __('messages.review_already_written', [], 'km'));
+
+        foreach (['review_needs_delivery', 'review_already_written'] as $key) {
+            $this->assertNotSame("messages.{$key}", __("messages.{$key}", [], 'km'));
+            $this->assertNotSame(__("messages.{$key}", [], 'en'), __("messages.{$key}", [], 'km'));
+        }
+    }
+
     public function test_any_format_of_the_book_counts_as_a_purchase(): void
     {
         $ebook = BookVariant::factory()->for($this->paperback->book)->format(BookFormat::Ebook)->create();

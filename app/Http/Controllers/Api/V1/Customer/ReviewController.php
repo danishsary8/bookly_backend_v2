@@ -44,11 +44,11 @@ class ReviewController extends Controller
             ->value('id');
 
         if ($orderItemId === null) {
-            return response()->json(['message' => 'You can review a book once an order containing it has been delivered.'], 403);
+            return response()->json(['message' => __('messages.review_needs_delivery')], 403);
         }
 
         if ($customer->reviews()->where('book_id', $book->id)->exists()) {
-            return response()->json(['message' => 'You have already reviewed this book. Edit your existing review instead.'], 409);
+            return response()->json(['message' => __('messages.review_already_written')], 409);
         }
 
         $review = $customer->reviews()->create([...$data, 'book_id' => $book->id, 'order_item_id' => $orderItemId]);

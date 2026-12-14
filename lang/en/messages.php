@@ -82,4 +82,6 @@ return [
     'return_physical_only' => 'Only physical books from this order can be returned (ebooks and audiobooks cannot).',
     'return_too_many' => 'You can return at most :max of item :item.',
     'return_already_handled' => 'This return has already been handled and can no longer be withdrawn.',
+    'review_needs_delivery' => 'You can review a book once an order containing it has been delivered.',
+    'review_already_written' => 'You have already reviewed this book. Edit your existing review instead.',
 ];
