@@ -14,6 +14,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
 
@@ -62,7 +63,8 @@ class ProfileController extends Controller
         ]);
 
         if ($customer->password_hash !== null && ! Hash::check($data['current_password'] ?? '', $customer->password_hash)) {
-            return response()->json(['message' => 'Current password is incorrect.'], 422);
+            // A field error in the customer's language, so the form can put it under the right box.
+            throw ValidationException::withMessages(['current_password' => __('messages.current_password_incorrect')]);
         }
         // A first password is a new way in: a recent sign-in proves it's the owner, not a stolen session.
         if ($customer->password_hash === null && ($problem = $this->identityProblem($customer, null))) {

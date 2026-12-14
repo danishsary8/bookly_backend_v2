@@ -67,4 +67,5 @@ return [
     'coupon_min_order' => 'Order subtotal must be at least :amount.',
     'coupon_already_used' => 'You have already used this coupon.',
     'coupon_empty_cart' => 'Add items to your cart before using a coupon.',
+    'current_password_incorrect' => 'Current password is incorrect.',
 ];

@@ -40,6 +40,22 @@ class CustomerProfileTest extends TestCase
         $this->assertSame(1, $customer->tokens()->count());
     }
 
+    public function test_a_wrong_current_password_is_a_field_error_in_the_customers_language(): void
+    {
+        $customer = Customer::factory()->create(['password_hash' => 'oldpass123']);
+        $token = $customer->createToken('current', ['customer'])->plainTextToken;
+        $body = ['current_password' => 'wrongpass1', 'password' => 'newpass123', 'password_confirmation' => 'newpass123'];
+
+        $this->withToken($token)->putJson('/api/v1/me/password', $body)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password' => 'Current password is incorrect.']);
+
+        $this->withToken($token)->withHeader('Accept-Language', 'km')->putJson('/api/v1/me/password', $body)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['current_password' => __('messages.current_password_incorrect', [], 'km')]);
+        $this->assertNotSame('messages.current_password_incorrect', __('messages.current_password_incorrect', [], 'km'));
+    }
+
     public function test_social_only_customer_can_set_a_first_password(): void
     {
         $customer = Customer::factory()->create(['password_hash' => null, 'google_id' => 'g-1']);
