@@ -864,3 +864,8 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 ## 2026-12-12 — Sign-in and code errors in Khmer (branch `fix/auth-errors-in-khmer`)
 - Customer sign-in errors were fixed English text, and the storefront shows the server's text as-is, so Khmer customers saw English. Now translated (en + km): wrong email or password (`messages.login_invalid`), deactivated account (`messages.account_deactivated`, email and social sign-in), invalid or expired code (`messages.code_invalid`, email verify, password reset, email change). Same response shape and status codes.
 - Test: `CustomerAuthTest::test_sign_in_and_code_errors_come_in_the_customers_language` (failed before, passes now). Browser (390×844, Khmer, wrong password): English before, Khmer after. Pint passed; full suite passed apart from the known TrustedProxies test. About 20 other customer messages are still English (sessions, reviews, wishlist, social sign-in details).
+## Dependency security update (done, 2026-12-11)
+Branch: `fix/composer-advisories`. `composer audit` found 14 advisories in 3 packages; bumped within existing constraints:
+laravel/framework 13.44.1 -> 13.46.0, guzzlehttp/guzzle 8.6.0 -> 8.7.0 (+ psr7 3.6.1), nesbot/carbon 3.15.1 -> 3.15.2. `composer audit`: clean.
+- Laravel 13.46 makes `TRUSTED_PROXIES='*'` trust only the calling address. `TrustedProxiesTest` used to show `*` letting a visitor fake their IP; it now asserts the faked IP is ignored. Production default (`REMOTE_ADDR`) unchanged.
+- Verified: pint clean, full suite 1060/1060 passing (local run was on PHP 8.3 with `--ignore-platform-req=php`; CI uses 8.4).
