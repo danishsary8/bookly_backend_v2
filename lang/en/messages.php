@@ -52,4 +52,6 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'review_needs_delivery' => 'You can review a book once an order containing it has been delivered.',
+    'review_already_written' => 'You have already reviewed this book. Edit your existing review instead.',
 ];
