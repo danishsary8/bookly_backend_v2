@@ -79,4 +79,7 @@ return [
     'order_not_cancellable' => 'This order can no longer be cancelled. Please contact support.',
     'cancelled_order_no_invoice' => 'A cancelled order has no invoice.',
     'payment_method_unavailable' => 'This payment method is not available. Choose cash on delivery or KHQR.',
+    'return_physical_only' => 'Only physical books from this order can be returned (ebooks and audiobooks cannot).',
+    'return_too_many' => 'You can return at most :max of item :item.',
+    'return_already_handled' => 'This return has already been handled and can no longer be withdrawn.',
 ];
