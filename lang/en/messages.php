@@ -52,4 +52,8 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'connection_unverified' => 'Could not verify your :provider account. Try again.',
+    'connection_other_linked' => 'Another :provider account is connected. Disconnect it first.',
+    'connection_used_elsewhere' => 'This :provider account is already used by another Bookly account.',
+    'connection_last_way_in' => 'Add a password first, so you can still sign in.',
 ];

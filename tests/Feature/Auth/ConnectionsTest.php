@@ -100,6 +100,37 @@ class ConnectionsTest extends TestCase
         $this->assertSame('g-old', $customer->fresh()->google_id);
     }
 
+    public function test_connection_errors_follow_the_customer_language(): void
+    {
+        $km = ['Accept-Language' => 'km'];
+        $customer = Customer::factory()->create(['password_hash' => 'reading123', 'google_id' => 'g-old']);
+
+        $this->as($customer)->postJson('/api/v1/me/connections/google', ['access_token' => 'other-app', 'password' => 'reading123'], $km)
+            ->assertUnprocessable()->assertJsonPath('message', __('messages.connection_unverified', ['provider' => 'Google'], 'km'));
+
+        $this->providerReturns('google', 'g-new');
+        $this->as($customer)->postJson('/api/v1/me/connections/google', ['access_token' => 't', 'password' => 'reading123'], $km)
+            ->assertConflict()->assertJsonPath('message', __('messages.connection_other_linked', ['provider' => 'Google'], 'km'));
+
+        $this->providerReturns('facebook', 'fb-9');
+        Customer::factory()->create(['facebook_id' => 'fb-9']);
+        $this->as($customer)->postJson('/api/v1/me/connections/facebook', ['access_token' => 't', 'password' => 'reading123'], $km)
+            ->assertConflict()->assertJsonPath('message', __('messages.connection_used_elsewhere', ['provider' => 'Facebook'], 'km'));
+
+        foreach (['connection_unverified', 'connection_other_linked', 'connection_used_elsewhere', 'connection_last_way_in'] as $key) {
+            $this->assertNotSame("messages.{$key}", __("messages.{$key}", [], 'km'));
+            $this->assertNotSame(__("messages.{$key}", ['provider' => 'Google'], 'en'), __("messages.{$key}", ['provider' => 'Google'], 'km'));
+        }
+    }
+
+    public function test_the_last_way_in_message_follows_the_customer_language(): void
+    {
+        $customer = Customer::factory()->create(['password_hash' => null, 'google_id' => 'g-1', 'facebook_id' => null]);
+
+        $this->as($customer)->deleteJson('/api/v1/me/connections/google', [], ['Accept-Language' => 'km'])
+            ->assertUnprocessable()->assertJsonPath('message', __('messages.connection_last_way_in', [], 'km'));
+    }
+
     public function test_tokens_issued_to_another_app_are_refused(): void
     {
         $customer = Customer::factory()->create(['password_hash' => 'reading123']);
