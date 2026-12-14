@@ -26,8 +26,6 @@ class ConnectionController extends Controller
 
     private const COLUMNS = ['google' => 'google_id', 'facebook' => 'facebook_id'];
 
-    public const LAST_WAY_IN = 'Add a password first, so you can still sign in.';
-
     public function store(Request $request, string $provider, SocialTokenVerifier $verifier): JsonResponse
     {
         /** @var Customer $customer */
@@ -46,7 +44,7 @@ class ConnectionController extends Controller
         $profile = $verifier->profile($provider, $data['access_token']);
         if ($profile === null) {
             // 422, not 401: the customer is signed in, and a 401 would end their session in the app.
-            return response()->json(['message' => "Could not verify your {$name} account. Try again."], 422);
+            return response()->json(['message' => __('messages.connection_unverified', ['provider' => $name])], 422);
         }
         $id = (string) $profile->getId();
 
@@ -54,16 +52,16 @@ class ConnectionController extends Controller
             return response()->json(['message' => "{$name} is already connected.", 'customer' => new CustomerResource($customer)]);
         }
         if ($customer->{$column} !== null) {
-            return response()->json(['message' => "Another {$name} account is connected. Disconnect it first."], 409);
+            return response()->json(['message' => __('messages.connection_other_linked', ['provider' => $name])], 409);
         }
         if (Customer::withTrashed()->where($column, $id)->exists()) {
-            return response()->json(['message' => "This {$name} account is already used by another Bookly account."], 409);
+            return response()->json(['message' => __('messages.connection_used_elsewhere', ['provider' => $name])], 409);
         }
 
         try {
             $customer->forceFill([$column => $id])->save();
         } catch (UniqueConstraintViolationException) {
-            return response()->json(['message' => "This {$name} account is already used by another Bookly account."], 409);
+            return response()->json(['message' => __('messages.connection_used_elsewhere', ['provider' => $name])], 409);
         }
         $this->notice($customer, "{$name} was connected to your Bookly account", "You can now sign in to Bookly with {$name}.", 'connected', $name);
 
@@ -81,7 +79,7 @@ class ConnectionController extends Controller
             return response()->json(['message' => "{$name} is not connected.", 'customer' => new CustomerResource($customer)]);
         }
         if ($customer->signInMethods() === [$provider]) {
-            return response()->json(['message' => self::LAST_WAY_IN, 'reason' => 'last_way_in'], 422);
+            return response()->json(['message' => __('messages.connection_last_way_in'), 'reason' => 'last_way_in'], 422);
         }
 
         $customer->forceFill([$column => null])->save();

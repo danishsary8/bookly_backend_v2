@@ -55,4 +55,8 @@ return [
     'login_invalid' => 'Invalid email or password.',
     'account_deactivated' => 'This account has been deactivated. Please contact support.',
     'code_invalid' => 'The code is invalid or has expired.',
+    'connection_unverified' => 'Could not verify your :provider account. Try again.',
+    'connection_other_linked' => 'Another :provider account is connected. Disconnect it first.',
+    'connection_used_elsewhere' => 'This :provider account is already used by another Bookly account.',
+    'connection_last_way_in' => 'Add a password first, so you can still sign in.',
 ];
