@@ -52,4 +52,7 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'return_physical_only' => 'Only physical books from this order can be returned (ebooks and audiobooks cannot).',
+    'return_too_many' => 'You can return at most :max of item :item.',
+    'return_already_handled' => 'This return has already been handled and can no longer be withdrawn.',
 ];

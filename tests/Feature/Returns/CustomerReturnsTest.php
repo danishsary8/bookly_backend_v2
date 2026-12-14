@@ -83,6 +83,31 @@ class CustomerReturnsTest extends TestCase
         $this->assertSame(0, OrderReturn::count());
     }
 
+    public function test_return_errors_follow_the_customer_language(): void
+    {
+        $book = $this->physical();
+        $ebook = BookVariant::factory()->format(BookFormat::Audiobook)->create();
+        $order = $this->deliveredOrder($this->customer, [[$book, 2], [$ebook, 1]]);
+        $bookItem = $order->items->firstWhere('book_variant_id', $book->id);
+        $ebookItem = $order->items->firstWhere('book_variant_id', $ebook->id);
+        $km = ['Accept-Language' => 'km'];
+
+        $this->postJson("/api/v1/orders/{$order->id}/returns", ['reason' => 'Damaged cover', 'items' => [['order_item_id' => $bookItem->id, 'quantity' => 3]]], $km)
+            ->assertUnprocessable()->assertJsonPath('errors.items.0', __('messages.return_too_many', ['max' => 2, 'item' => $bookItem->id], 'km'));
+        $this->postJson("/api/v1/orders/{$order->id}/returns", ['reason' => 'Damaged cover', 'items' => [['order_item_id' => $ebookItem->id, 'quantity' => 1]]], $km)
+            ->assertUnprocessable()->assertJsonPath('errors.items.0', __('messages.return_physical_only', [], 'km'));
+
+        $id = $this->requestReturn($order->id, [['order_item_id' => $bookItem->id, 'quantity' => 1]])->assertCreated()->json('data.id');
+        OrderReturn::whereKey($id)->update(['status' => 'approved']);
+        $this->deleteJson("/api/v1/returns/{$id}", [], $km)
+            ->assertUnprocessable()->assertJsonPath('errors.status.0', __('messages.return_already_handled', [], 'km'));
+
+        foreach (['return_too_many', 'return_physical_only', 'return_already_handled'] as $key) {
+            $this->assertNotSame("messages.{$key}", __("messages.{$key}", [], 'km'));
+            $this->assertNotSame(__("messages.{$key}", [], 'en'), __("messages.{$key}", [], 'km'));
+        }
+    }
+
     public function test_window_status_and_ownership_rules(): void
     {
         $book = $this->physical();

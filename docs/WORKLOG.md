@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-14 — Return errors in Khmer: three customer return errors (ebook/audiobook not returnable, more than bought, already handled so cannot withdraw) were plain English in `ReturnService`. Moved to `messages.return_physical_only`, `return_too_many`, `return_already_handled` (en + km). Test: `CustomerReturnsTest::test_return_errors_follow_the_customer_language` (failed before, passes now). Full suite 1060/1061 (only the known local `TrustedProxiesTest` failure); Pint passes.

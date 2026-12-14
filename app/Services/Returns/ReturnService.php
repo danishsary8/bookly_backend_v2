@@ -94,10 +94,10 @@ class ReturnService
 
             foreach ($requested as $itemId => $quantity) {
                 if (! $returnable->has($itemId)) {
-                    throw ValidationException::withMessages(['items' => 'Only physical books from this order can be returned (ebooks and audiobooks cannot).']);
+                    throw ValidationException::withMessages(['items' => __('messages.return_physical_only')]);
                 }
                 if ($quantity > $returnable[$itemId]['returnable_quantity']) {
-                    throw ValidationException::withMessages(['items' => "You can return at most {$returnable[$itemId]['returnable_quantity']} of item {$itemId}."]);
+                    throw ValidationException::withMessages(['items' => __('messages.return_too_many', ['max' => $returnable[$itemId]['returnable_quantity'], 'item' => $itemId])]);
                 }
             }
 
@@ -132,7 +132,7 @@ class ReturnService
             $locked = OrderReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status !== ReturnStatus::Requested) {
-                throw ValidationException::withMessages(['status' => 'This return has already been handled and can no longer be withdrawn.']);
+                throw ValidationException::withMessages(['status' => __('messages.return_already_handled')]);
             }
 
             $locked->items()->delete();
