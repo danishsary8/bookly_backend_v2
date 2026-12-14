@@ -152,11 +152,11 @@ class AuthController extends Controller
 
         // One password check whether or not the account exists, so the answer time says nothing (TimingSafe).
         if (! TimingSafe::check($data['password'], $customer?->password_hash)) {
-            return response()->json(['message' => 'Invalid email or password.'], 401);
+            return response()->json(['message' => __('messages.login_invalid')], 401);
         }
 
         if (! $customer->is_active) {
-            return response()->json(['message' => 'This account has been deactivated. Please contact support.'], 403);
+            return response()->json(['message' => __('messages.account_deactivated')], 403);
         }
 
         return response()->json([
@@ -185,7 +185,7 @@ class AuthController extends Controller
         }
 
         if (! $this->otp->verify($customer, VerificationPurpose::EmailVerify, $data['code'])) {
-            return response()->json(['message' => 'The code is invalid or has expired.'], 422);
+            return response()->json(['message' => __('messages.code_invalid')], 422);
         }
 
         $customer->forceFill(['email_verified_at' => now()])->save();
@@ -235,7 +235,7 @@ class AuthController extends Controller
         $customer = Customer::where('email', strtolower($data['email']))->first();
 
         if ($customer === null || $this->claims->isUnprovenOnAnotherAccount($customer) || ! $this->otp->verify($customer, VerificationPurpose::PasswordReset, $data['code'])) {
-            return response()->json(['message' => 'The code is invalid or has expired.'], 422);
+            return response()->json(['message' => __('messages.code_invalid')], 422);
         }
 
         $customer->forceFill([

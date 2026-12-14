@@ -83,7 +83,7 @@ class SocialAuthController extends Controller
 
         $account = $customer ?? ($sameEmail?->trashed() ? null : $sameEmail);
         if ($account !== null && ! $account->is_active) {
-            return response()->json(['message' => 'This account has been deactivated. Please contact support.'], 403);
+            return response()->json(['message' => __('messages.account_deactivated')], 403);
         }
 
         // Returning customer: sign in.
