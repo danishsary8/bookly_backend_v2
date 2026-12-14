@@ -885,3 +885,8 @@ Branch: `fix/refund-alert-on-paid-cancel`.
 - Tests: `PreorderBackorderTest` +2 (paid cancel alerts staff; unpaid cancel sends nothing). The first failed before the fix.
 - 2026-12-14 — Return errors in Khmer: three customer return errors (ebook/audiobook not returnable, more than bought, already handled so cannot withdraw) were plain English in `ReturnService`. Moved to `messages.return_physical_only`, `return_too_many`, `return_already_handled` (en + km). Test: `CustomerReturnsTest::test_return_errors_follow_the_customer_language` (failed before, passes now). Full suite 1060/1061 (only the known local `TrustedProxiesTest` failure); Pint passes.
 - 2026-12-14 — Review errors in Khmer: "review once delivered" (403) and "already reviewed" (409) were plain English in `ReviewController`, and the storefront review form shows them as-is. Moved to `messages.review_needs_delivery`, `review_already_written` (en + km). Test: `ReviewsTest::test_review_errors_follow_the_customer_language` (failed before). Full suite 1060/1061 (only the known local `TrustedProxiesTest` failure); Pint passes; live local API returns the Khmer text.
+## Staff 2FA codes one-use across all checks (done, 2026-12-12)
+Branch: `fix/totp-single-use-everywhere`.
+- Bug: strict deletes kept their own "used code" key (`used-totp:staff:…`) while sign-in and customer actions use `staff-totp-used:…`, so a code just used to sign in could approve a permanent delete within its window. The check was also `has` then `put`, so two parallel requests could both pass.
+- Fix: `StrictDeleteService::verifyFreshTotpCode` uses the shared key with atomic `Cache::add`.
+- Test: `StrictDeleteTest::test_a_code_already_used_to_sign_in_cannot_approve_a_delete` (204 before the fix, 422 after).

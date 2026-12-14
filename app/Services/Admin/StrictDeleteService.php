@@ -70,17 +70,12 @@ class StrictDeleteService
             return false;
         }
 
-        $cacheKey = "used-totp:staff:{$admin->id}:{$code}";
-        if (Cache::has($cacheKey)) {
-            return false;
-        }
-
         if (! $this->totp->verify((string) $admin->two_factor_secret, $code)) {
             return false;
         }
 
-        Cache::put($cacheKey, true, 120);
-
-        return true;
+        // One-use across every staff 2FA check (same key as sign-in and customer actions). add() is atomic,
+        // so two requests with the same code cannot both pass.
+        return Cache::add("staff-totp-used:{$admin->id}:{$code}", true, now()->addSeconds(120));
     }
 }
