@@ -64,7 +64,7 @@ class EmailController extends Controller
         $key = 'email-change:'.$customer->getKey();
         if (RateLimiter::tooManyAttempts($key, self::CODES_PER_HOUR)) {
             $minutes = max(1, (int) ceil(RateLimiter::availableIn($key) / 60));
-            throw ValidationException::withMessages(['email' => 'You have asked for '.self::CODES_PER_HOUR." codes in the last hour. Try again in {$minutes} min."]);
+            throw ValidationException::withMessages(['email' => __('messages.email_code_limit', ['count' => self::CODES_PER_HOUR, 'minutes' => $minutes])]);
         }
         RateLimiter::hit($key, 3600);
 

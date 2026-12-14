@@ -856,3 +856,5 @@ Owner asked: support replies not reaching customers, real-looking data for the P
 - Verified: full `php artisan test` 1060/1060 passed (local PostgreSQL).
 
 - 2026-11-29 — CI fix: Pint failed on main (2f7bfa3) because of a stray line ending on the `Log` import in `KhqrPaymentService.php`. Re-formatted with Pint; `pint --test` passes on all files. No code change.
+
+- 2026-12-14 — Email errors in Khmer: "account has no email", the email-code hourly limit and "email already used by another account" (Facebook sign-up) were plain English in `AuthController`, `EmailController` and `SocialAuthController`. Moved to `messages.account_no_email`, `email_code_limit`, `email_taken_by_other_account` (en + km). New `tests/Feature/Auth/KhmerEmailErrorsTest.php` (3 tests, all failed before). Full suite 1062/1063 (only the known local `TrustedProxiesTest` failure); Pint passes.

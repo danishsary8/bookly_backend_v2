@@ -52,4 +52,7 @@ return [
     'ships_when_ready_from' => 'Ships when all items are ready (from :date)',
     'ships_when_ready_wait' => 'Ships when all items are ready (in about :wait)',
     'cod_over_limit' => 'Cash on delivery is available for orders up to $:amount. Please pay this order by KHQR.',
+    'account_no_email' => 'Your account has no email address.',
+    'email_code_limit' => 'You have asked for :count codes in the last hour. Try again in :minutes min.',
+    'email_taken_by_other_account' => 'This email is already used by another Bookly account. Leave it empty or use another one.',
 ];
