@@ -73,4 +73,10 @@ return [
     'account_no_email' => 'Your account has no email address.',
     'email_code_limit' => 'You have asked for :count codes in the last hour. Try again in :minutes min.',
     'email_taken_by_other_account' => 'This email is already used by another Bookly account. Leave it empty or use another one.',
+    'order_not_awaiting_payment' => 'This order is no longer waiting for payment.',
+    'khr_unavailable' => 'Paying in riel is not available right now (no exchange rate). Please pay in USD.',
+    'payment_time_over' => 'The time to pay this order is over.',
+    'order_not_cancellable' => 'This order can no longer be cancelled. Please contact support.',
+    'cancelled_order_no_invoice' => 'A cancelled order has no invoice.',
+    'payment_method_unavailable' => 'This payment method is not available. Choose cash on delivery or KHQR.',
 ];

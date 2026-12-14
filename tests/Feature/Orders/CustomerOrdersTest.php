@@ -82,6 +82,23 @@ class CustomerOrdersTest extends TestCase
             ->assertJsonPath('errors.status.0', 'This order can no longer be cancelled. Please contact support.');
     }
 
+    public function test_order_and_payment_errors_come_in_the_customers_language(): void
+    {
+        $km = ['Accept-Language' => 'km'];
+        $id = $this->placeOrder([[BookVariant::factory()->create(), 1]]);
+        Order::whereKey($id)->update(['status' => OrderStatus::Processing]);
+        $this->postJson("/api/v1/orders/{$id}/cancel", [], $km)->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', 'ការបញ្ជាទិញនេះមិនអាចបោះបង់បានទៀតទេ។ សូមទាក់ទងផ្នែកជំនួយ។');
+
+        Order::whereKey($id)->update(['status' => OrderStatus::Cancelled]);
+        $this->getJson("/api/v1/orders/{$id}/invoice", $km)->assertUnprocessable()
+            ->assertJsonPath('errors.order.0', 'ការបញ្ជាទិញដែលបានបោះបង់មិនមានវិក្កយបត្រទេ។');
+
+        $khqr = Order::factory()->create(['customer_id' => $this->customer->id, 'payment_method' => 'khqr', 'status' => OrderStatus::Cancelled]);
+        $this->postJson("/api/v1/orders/{$khqr->id}/payment/qr", ['currency' => 'USD'], $km)->assertUnprocessable()
+            ->assertJsonPath('errors.order.0', 'ការបញ្ជាទិញនេះលែងរង់ចាំការបង់ប្រាក់ហើយ។');
+    }
+
     public function test_cancelling_twice_is_rejected(): void
     {
         $id = $this->placeOrder([[BookVariant::factory()->create(['stock_quantity' => 5]), 2]]);

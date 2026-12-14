@@ -87,7 +87,7 @@ class OrderStatusService
 
             if ($customer && $from !== OrderStatus::Pending) {
                 if (! ($locked->is_waiting_stock && in_array($from, [OrderStatus::Paid, OrderStatus::Processing], true))) {
-                    throw ValidationException::withMessages(['status' => 'This order can no longer be cancelled. Please contact support.']);
+                    throw ValidationException::withMessages(['status' => __('messages.order_not_cancellable')]);
                 }
             }
             if ($staff && ! $system && ! in_array($to, self::STAFF_TARGETS, true)) {
