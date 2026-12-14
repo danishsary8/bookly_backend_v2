@@ -5,6 +5,7 @@ use App\Http\Middleware\EnsureCustomerEmailIsVerified;
 use App\Http\Middleware\EnsureNotDemoAccount;
 use App\Http\Middleware\EnsureShopFeature;
 use App\Http\Middleware\EnsureStaffTwoFactorEnabled;
+use App\Http\Middleware\RejectImpossibleIds;
 use App\Http\Middleware\RunDueMaintenance;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetAppLocaleFromHeader;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
@@ -42,6 +44,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // The free host has no scheduler: the housekeeping jobs run from API traffic (needs RUN_MAINTENANCE_ON_REQUEST=true).
         $middleware->api(append: [RunDueMaintenance::class, SetAppLocaleFromHeader::class]);
+        // Before route-model binding looks the id up, or Postgres answers "out of range" with a 500.
+        $middleware->api(prepend: [RejectImpossibleIds::class]);
+        $middleware->prependToPriorityList(SubstituteBindings::class, RejectImpossibleIds::class);
 
         // No browser logins or forms here (the API uses Bearer tokens), so web pages such as /docs need no
         // session: visiting them must not write a sessions row or depend on the database.
