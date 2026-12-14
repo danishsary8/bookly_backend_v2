@@ -59,4 +59,12 @@ return [
     'connection_other_linked' => 'Another :provider account is connected. Disconnect it first.',
     'connection_used_elsewhere' => 'This :provider account is already used by another Bookly account.',
     'connection_last_way_in' => 'Add a password first, so you can still sign in.',
+    'coupon_not_found' => 'This coupon code is not valid.',
+    'coupon_inactive' => 'This coupon is not active.',
+    'coupon_not_started' => 'This coupon is not valid yet.',
+    'coupon_expired' => 'This coupon has expired.',
+    'coupon_used_up' => 'This coupon has reached its usage limit.',
+    'coupon_min_order' => 'Order subtotal must be at least :amount.',
+    'coupon_already_used' => 'You have already used this coupon.',
+    'coupon_empty_cart' => 'Add items to your cart before using a coupon.',
 ];

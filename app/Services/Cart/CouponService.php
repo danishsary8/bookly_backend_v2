@@ -9,8 +9,11 @@ use Illuminate\Validation\ValidationException;
 
 class CouponService
 {
-    /** The answer for a code that doesn't exist (the only refusal that counts as a guess for the coupon lock). */
-    public const NOT_FOUND = 'This coupon code is not valid.';
+    /** The answer for a code that doesn't exist (the only refusal that counts as a guess for the coupon lock), in the customer's language. */
+    public static function notFoundMessage(): string
+    {
+        return __('messages.coupon_not_found');
+    }
 
     public static function normalize(string $code): string
     {
@@ -31,7 +34,7 @@ class CouponService
 
         // Someone else's store credit answers exactly like a code that doesn't exist (no hint that it does).
         if ($coupon === null || ($coupon->customer_id !== null && $coupon->customer_id !== $customer->id)) {
-            $fail(self::NOT_FOUND);
+            $fail(self::notFoundMessage());
         }
 
         if ($reason = $coupon->unusableReason(number_format($subtotalCents / 100, 2, '.', ''))) {
@@ -45,7 +48,7 @@ class CouponService
             ->exists();
 
         if ($alreadyUsed) {
-            $fail('You have already used this coupon.');
+            $fail(__('messages.coupon_already_used'));
         }
 
         return ['coupon' => $coupon, 'discount_cents' => $coupon->discountCentsFor($subtotalCents)];

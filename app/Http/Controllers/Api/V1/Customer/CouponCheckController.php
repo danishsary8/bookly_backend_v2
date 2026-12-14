@@ -38,7 +38,7 @@ class CouponCheckController extends Controller
         $summary = $carts->summary($request->user());
 
         if ($summary['subtotal_cents'] === 0) {
-            throw ValidationException::withMessages(['code' => 'Add items to your cart before using a coupon.']);
+            throw ValidationException::withMessages(['code' => __('messages.coupon_empty_cart')]);
         }
 
         try {
@@ -46,7 +46,7 @@ class CouponCheckController extends Controller
         } catch (ValidationException $e) {
             // Only codes that don't exist count as guesses (not a real code that is expired or needs a bigger order);
             // the 15 minutes start again from the last wrong one.
-            if (($e->errors()['code'][0] ?? null) === CouponService::NOT_FOUND) {
+            if (($e->errors()['code'][0] ?? null) === CouponService::notFoundMessage()) {
                 Cache::put($wrongKey, (int) Cache::get($wrongKey, 0) + 1, now()->addMinutes(self::LOCK_MINUTES));
             }
             throw $e;

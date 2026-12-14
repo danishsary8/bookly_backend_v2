@@ -4,6 +4,7 @@ namespace Tests\Feature\Shopping;
 
 use App\Enums\CouponType;
 use App\Enums\OrderStatus;
+use App\Http\Controllers\Api\V1\Customer\CouponCheckController;
 use App\Models\AdminAuditLog;
 use App\Models\BookVariant;
 use App\Models\Coupon;
@@ -125,6 +126,24 @@ class CouponTest extends TestCase
             'MIN50' => 'Order subtotal must be at least 50.00.'] as $code => $message) {
             $this->postJson('/api/v1/cart/coupon/check', ['code' => $code])->assertUnprocessable()->assertJsonPath('errors.code.0', $message);
         }
+    }
+
+    public function test_coupon_errors_come_in_the_customers_language_and_wrong_guesses_still_lock(): void
+    {
+        Coupon::factory()->create(['code' => 'OLD', 'expires_at' => now()->subDay()]);
+        $this->customerWithCart('20.00');
+        $km = ['Accept-Language' => 'km'];
+
+        $expired = $this->postJson('/api/v1/cart/coupon/check', ['code' => 'OLD'], $km)->assertUnprocessable()->json('errors.code.0');
+        $this->assertSame('ប័ណ្ណបញ្ចុះតម្លៃនេះផុតកំណត់ហើយ។', $expired);
+        $this->postJson('/api/v1/checkout/preview', ['coupon_code' => 'NOPE', 'payment_method' => 'cod'], $km)
+            ->assertUnprocessable()->assertJsonPath('errors.coupon_code.0', 'លេខកូដប័ណ្ណបញ្ចុះតម្លៃនេះមិនត្រឹមត្រូវទេ។');
+
+        // Wrong guesses in Khmer still count towards the lock.
+        for ($i = 0; $i < CouponCheckController::MAX_WRONG; $i++) {
+            $this->postJson('/api/v1/cart/coupon/check', ['code' => 'NOPE'.$i], $km)->assertUnprocessable();
+        }
+        $this->postJson('/api/v1/cart/coupon/check', ['code' => 'NOPE'], $km)->assertStatus(429);
     }
 
     public function test_one_use_per_customer_but_cancelled_orders_give_it_back(): void
