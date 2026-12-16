@@ -50,7 +50,7 @@ return [
     |
     */
 
-    'expiration' => env('SANCTUM_EXPIRATION', 60 * 24 * 7),
+    'expiration' => ($exp = env('SANCTUM_EXPIRATION')) !== null && $exp !== '' ? (int) $exp : 60 * 24 * 7,
 
     /*
     |--------------------------------------------------------------------------

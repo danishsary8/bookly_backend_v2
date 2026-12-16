@@ -86,6 +86,7 @@ class BookCsvController extends Controller
             'BK-GATSBY-PB',
             '9780743273565',
             '14.99',
+            '8.50', // cost_price_usd
             '50',
             '5',
             '1',

@@ -98,6 +98,7 @@ jobs:
               echo "::error::BACKUP_AGE_RECIPIENT is not an age public key (age1 followed by 58 characters)."
               exit 1
             fi
+            sudo apt-get update -qq > /dev/null
             sudo apt-get install -y -qq age > /dev/null
             age --recipient "$AGE_RECIPIENT" -o bookly.dump.age bookly.dump
             rm -f bookly.dump

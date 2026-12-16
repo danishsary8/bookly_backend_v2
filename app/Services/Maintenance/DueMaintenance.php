@@ -75,14 +75,16 @@ class DueMaintenance
             return false;
         }
 
-        // One process at a time; the lock also holds back a retry after a failure.
-        if (! Cache::add('maintenance:lock:'.$task['name'], true, now()->addMinutes(self::LOCK_MINUTES))) {
+        $lockKey = 'maintenance:lock:'.$task['name'];
+        // One process at a time; on failure the 10-minute TTL holds back rapid retries.
+        if (! Cache::add($lockKey, true, now()->addMinutes(self::LOCK_MINUTES))) {
             return false;
         }
 
         try {
             Artisan::call($task['command'], $task['parameters']);
             Cache::forever($lastKey, now()->toIso8601String());
+            Cache::forget($lockKey);
 
             return true;
         } catch (Throwable $e) {
