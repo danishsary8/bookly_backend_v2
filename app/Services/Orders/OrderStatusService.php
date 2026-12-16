@@ -88,7 +88,8 @@ class OrderStatusService
             $from = $locked->status;
 
             if ($customer && $from !== OrderStatus::Pending) {
-                if (! ($locked->is_waiting_stock && in_array($from, [OrderStatus::Paid, OrderStatus::Processing], true))) {
+                $hasDigital = $locked->items()->with('variant')->get()->contains(fn ($item) => $item->variant->format->isDigital());
+                if ($hasDigital || ! ($locked->is_waiting_stock && in_array($from, [OrderStatus::Paid, OrderStatus::Processing], true))) {
                     throw ValidationException::withMessages(['status' => __('messages.order_not_cancellable')]);
                 }
             }
@@ -98,9 +99,19 @@ class OrderStatusService
             if (! $from->canTransitionTo($to)) {
                 throw ValidationException::withMessages(['status' => "An order cannot move from {$from->value} to {$to->value}."]);
             }
+            if ($from === OrderStatus::Pending && $to === OrderStatus::Processing && $locked->payment_method === PaymentMethod::Khqr) {
+                throw ValidationException::withMessages(['status' => 'Confirm KHQR payment before moving this order to processing.']);
+            }
+
+            // Persist the new status and clear is_waiting_stock before undoOrder() restores stock,
+            // so FIFO preorder allocation cannot allocate the cancelled order's stock back to itself.
+            $locked->update([
+                'status' => $to,
+                'is_waiting_stock' => $to === OrderStatus::Cancelled ? false : $locked->is_waiting_stock,
+            ]);
 
             if ($to === OrderStatus::Cancelled) {
-                $this->undoOrder($locked, $staff);
+                $this->undoOrder($locked, $staff, $from);
             }
             if ($during !== null) {
                 $during($locked);
@@ -110,10 +121,6 @@ class OrderStatusService
                 $locked->payments()->where('status', PaymentStatus::Pending)->update(['status' => PaymentStatus::Succeeded]);
             }
 
-            $locked->update([
-                'status' => $to,
-                'is_waiting_stock' => $to === OrderStatus::Cancelled ? false : $locked->is_waiting_stock,
-            ]);
             $locked->statusHistory()->create(['status' => $to, 'note' => $note, 'changed_by_staff_id' => $staff?->id]);
 
             if ($staff) {
@@ -138,7 +145,7 @@ class OrderStatusService
     }
 
     /** Cancellation: stock back on the shelf, the coupon use given back, the pending payment marked failed. */
-    private function undoOrder(Order $order, ?StaffUser $staff): void
+    private function undoOrder(Order $order, ?StaffUser $staff, OrderStatus $previousStatus): void
     {
         $items = $order->items()->with('variant')->orderBy('book_variant_id')->get();
 
@@ -161,13 +168,20 @@ class OrderStatusService
         // Money already collected (a paid order waiting for stock) is not given back by the system: tell staff.
         foreach ($order->payments()->where('status', PaymentStatus::Succeeded)->get() as $paid) {
             $order->statusHistory()->create([
-                'status' => $order->status,
+                'status' => $previousStatus,
                 'note' => "Cancelled after payment ({$paid->amount} {$paid->currency}): refund the customer by hand.",
                 'changed_by_staff_id' => $staff?->id,
             ]);
-            Notification::send(StaffUser::active()->get(), new PaidOrderCancelledNotification([
+            $payload = [
                 'order_id' => $order->id, 'order_number' => $order->order_number, 'amount' => (string) $paid->amount, 'currency' => $paid->currency,
-            ]));
+            ];
+            DB::afterCommit(function () use ($payload): void {
+                try {
+                    Notification::send(StaffUser::active()->get(), new PaidOrderCancelledNotification($payload));
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
         }
         if ($order->credit_used_cents > 0) {
             app(CreditWallet::class)->move($order->customer, $order->credit_used_cents, 'order-cancel:'.$order->id);

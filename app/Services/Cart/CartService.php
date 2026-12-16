@@ -58,7 +58,7 @@ class CartService
 
             $take = $quantity;
             if (! $variant->format->isDigital() && ! $variant->isPreorder() && ! $variant->allow_backorder) {
-                $room = min($variant->stock_quantity, self::MAX_PER_LINE) - $inCart;
+                $room = min(max(0, $variant->stock_quantity), self::MAX_PER_LINE) - $inCart;
                 $take = max(1, min($quantity, $room)); // 0 room: the check below throws the normal message
             } else {
                 $room = self::MAX_PER_LINE - $inCart;
@@ -126,7 +126,7 @@ class CartService
 
         if (! $variant->is_active || $variant->book === null || $variant->book->trashed() || ! $variant->book->isPublic()) {
             $issues[] = ['code' => 'unavailable', 'message' => __('messages.item_unavailable')];
-        } elseif (! $variant->format->isDigital() && ! $variant->isPreorder() && ! $variant->allow_backorder && $variant->stock_quantity === 0) {
+        } elseif (! $variant->format->isDigital() && ! $variant->isPreorder() && ! $variant->allow_backorder && $variant->stock_quantity <= 0) {
             $issues[] = ['code' => 'out_of_stock', 'message' => __('messages.out_of_stock')];
         } elseif (! $variant->format->isDigital() && ! $variant->isPreorder() && ! $variant->allow_backorder && $item->quantity > $variant->stock_quantity) {
             $issues[] = [
@@ -177,7 +177,7 @@ class CartService
         }
 
         if (! $variant->isPreorder() && ! $variant->allow_backorder) {
-            if ($variant->stock_quantity === 0) {
+            if ($variant->stock_quantity <= 0) {
                 $fail(__('messages.out_of_stock'));
             }
 

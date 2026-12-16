@@ -3,6 +3,7 @@
 namespace App\Services\Credit;
 
 use App\Enums\OrderStatus;
+use App\Enums\ReturnStatus;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
@@ -86,7 +87,7 @@ class Referrals
             if ($referral->status !== 'qualified') {
                 return;
             }
-            if (! $order || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Returned], true) || $order->returns()->exists()) {
+            if (! $order || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Returned], true) || $order->returns()->where('status', '!=', ReturnStatus::Rejected)->exists()) {
                 $this->void($id);
 
                 return;

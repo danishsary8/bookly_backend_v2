@@ -180,7 +180,7 @@ class ReturnService
             }
             $externalRefund = Money::format($allocation['external']);
 
-            foreach ($locked->items as $item) {
+            foreach ($locked->items->sortBy(fn ($item) => $item->orderItem->book_variant_id) as $item) {
                 $this->inventory->restockFromReturn($item->orderItem->book_variant_id, $item->quantity, $locked, $staff);
             }
 
