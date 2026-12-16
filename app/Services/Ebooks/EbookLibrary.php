@@ -19,8 +19,7 @@ class EbookLibrary
     /** @return list<string> */
     public static function owningStatuses(): array
     {
-        // Ebooks are non-returnable; if physical items in a mixed order are returned, the paid ebook remains owned.
-        return [OrderStatus::Paid->value, OrderStatus::Processing->value, OrderStatus::Shipped->value, OrderStatus::Delivered->value, OrderStatus::Returned->value];
+        return [OrderStatus::Paid->value, OrderStatus::Processing->value, OrderStatus::Shipped->value, OrderStatus::Delivered->value];
     }
 
     /** The earliest qualifying order for the book (its number goes in the watermark), or null. */
