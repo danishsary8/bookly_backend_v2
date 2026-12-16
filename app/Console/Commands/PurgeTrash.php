@@ -5,9 +5,13 @@ namespace App\Console\Commands;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use App\Models\EbookFile;
 use App\Models\Publisher;
 use App\Models\Series;
+use App\Services\Ebooks\EbookPages;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class PurgeTrash extends Command
 {
@@ -45,10 +49,30 @@ class PurgeTrash extends Command
 
         foreach ($models as $type => $query) {
             $count = 0;
-            foreach ($query->get() as $item) {
-                $item->forceDelete();
-                $count++;
-            }
+            $query->chunkById(100, function ($items) use ($type, &$count): void {
+                foreach ($items as $item) {
+                    if ($item instanceof Book) {
+                        $hasOrders = DB::table('order_items')
+                            ->join('book_variants', 'book_variants.id', '=', 'order_items.book_variant_id')
+                            ->where('book_variants.book_id', $item->id)
+                            ->exists();
+                        if ($hasOrders) {
+                            continue;
+                        }
+                    }
+
+                    try {
+                        if ($item instanceof Book && ($ebook = EbookFile::where('book_id', $item->id)->first()) !== null) {
+                            EbookPages::disk()->deleteDirectory($ebook->path);
+                        }
+                        $item->forceDelete();
+                        $count++;
+                    } catch (Throwable $e) {
+                        report($e);
+                        $this->warn("Skipped {$type} #{$item->getKey()}: {$e->getMessage()}");
+                    }
+                }
+            });
             if ($count > 0) {
                 $this->info("Purged {$count} {$type} older than {$days} days.");
                 $totalPurged += $count;
