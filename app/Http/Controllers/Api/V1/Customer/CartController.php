@@ -10,6 +10,7 @@ use App\Models\Series;
 use App\Services\Cart\CartService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CartController extends Controller
 {
@@ -135,7 +136,7 @@ class CartController extends Controller
                     'price_usd' => (string) $variant->price_usd,
                 ];
                 $inCartBookIds[] = $book->id;
-            } catch (\Illuminate\Validation\ValidationException $e) {
+            } catch (ValidationException $e) {
                 $skipped[] = [
                     'book_id' => $book->id,
                     'title' => $book->title,

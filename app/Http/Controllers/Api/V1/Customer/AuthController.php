@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\V1\Concerns\IssuesTokens;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CustomerResource;
 use App\Models\Customer;
+use App\Models\StockAlert;
+use App\Models\SupportConversation;
 use App\Notifications\AccountSecurityNotice;
 use App\Rules\Turnstile;
 use App\Services\Auth\EmailClaims;
@@ -88,8 +90,8 @@ class AuthController extends Controller
                 if ($existing !== null) {
                     $customer->created_at = now(); // the 48 hours to verify start again
                     $customer->tokens()->delete();
-                    \App\Models\SupportConversation::where('customer_id', $customer->id)->delete();
-                    \App\Models\StockAlert::where('customer_id', $customer->id)->delete();
+                    SupportConversation::where('customer_id', $customer->id)->delete();
+                    StockAlert::where('customer_id', $customer->id)->delete();
                 }
                 $customer->save();
                 if ($existing === null) {
