@@ -120,9 +120,11 @@ class OtpService
             return false;
         }
 
-        $token->update(['used_at' => now()]);
+        $consumed = VerificationToken::whereKey($token->id)
+            ->whereNull('used_at')
+            ->update(['used_at' => now()]);
 
-        return true;
+        return $consumed === 1;
     }
 
     private function tokensFor(Customer|StaffUser $user, VerificationPurpose $purpose)

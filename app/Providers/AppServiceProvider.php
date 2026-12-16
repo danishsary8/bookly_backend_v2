@@ -93,11 +93,21 @@ class AppServiceProvider extends ServiceProvider
             return $limits;
         });
 
-        // Sending new codes: 3 per 10 minutes so the endpoint cannot be used to spam inboxes.
+        // Sending new codes: 3 per 10 minutes per (target, IP), 10 per 10 minutes per IP, and 5 per hour per email.
         RateLimiter::for('otp-send', function (Request $request) {
-            $who = strtolower((string) $request->input('email')) ?: ($request->user()?->getKey() ?? 'guest');
+            $email = strtolower(trim((string) $request->input('email')));
+            $who = $email ?: ($request->user()?->getKey() ?? 'guest');
 
-            return Limit::perMinutes(10, 3)->by('otp|'.$who.'|'.$request->ip());
+            $limits = [
+                Limit::perMinutes(10, 3)->by('otp|'.$who.'|'.$request->ip()),
+                Limit::perMinutes(10, 10)->by('otp-ip|'.$request->ip()),
+            ];
+
+            if ($email !== '' && $email !== DemoSeeder::EMAIL) {
+                $limits[] = Limit::perHour(5)->by('otp-email|'.$email);
+            }
+
+            return $limits;
         });
 
         // New Telegram bot links: free to make, but each one is a cache entry. 10 per 10 minutes is plenty.
