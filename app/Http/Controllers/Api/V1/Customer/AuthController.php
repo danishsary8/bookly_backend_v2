@@ -88,6 +88,8 @@ class AuthController extends Controller
                 if ($existing !== null) {
                     $customer->created_at = now(); // the 48 hours to verify start again
                     $customer->tokens()->delete();
+                    \App\Models\SupportConversation::where('customer_id', $customer->id)->delete();
+                    \App\Models\StockAlert::where('customer_id', $customer->id)->delete();
                 }
                 $customer->save();
                 if ($existing === null) {

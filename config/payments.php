@@ -8,7 +8,7 @@
 return [
     'khqr' => [
         'enabled' => (bool) env('KHQR_ENABLED', true),
-        'mode' => env('KHQR_MODE', 'test') === 'bakong' ? 'bakong' : 'test',
+        'mode' => strtolower(trim((string) env('KHQR_MODE', env('APP_ENV') === 'production' ? 'bakong' : 'test'))) === 'bakong' ? 'bakong' : 'test',
         'account_id' => env('KHQR_ACCOUNT_ID', 'bookly@devb'),
         'merchant_name' => env('KHQR_MERCHANT_NAME', 'Bookly'),
         'city' => env('KHQR_CITY', 'Phnom Penh'),
