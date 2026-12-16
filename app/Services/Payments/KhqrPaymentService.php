@@ -64,11 +64,15 @@ class KhqrPaymentService
     public function qr(Order $order, string $currency): Payment
     {
         $order = $this->refresh($order);
-        if ($order->status !== OrderStatus::Pending) {
-            throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
-        }
 
-        return $this->pendingQrs($order)->firstWhere('currency', $currency) ?? $this->createQr($order, $currency);
+        return DB::transaction(function () use ($order, $currency): Payment {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== OrderStatus::Pending) {
+                throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
+            }
+
+            return $this->pendingQrs($locked)->firstWhere('currency', $currency) ?? $this->createQr($locked, $currency);
+        });
     }
 
     /** Bakong's Open API allows 100 requests a day per token: ask about one order at most every 10 seconds. */
@@ -93,7 +97,7 @@ class KhqrPaymentService
 
     /**
      * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 10 seconds per order), and cancels the
-     * order once its time is over (after one last check, so a payment in the final seconds is not lost).
+     * order once its time is over (only when Bakong confirmed unpaid, so a payment during an outage is never lost).
      */
     public function refresh(Order $order): Order
     {
@@ -102,12 +106,13 @@ class KhqrPaymentService
         }
 
         $over = now()->greaterThanOrEqualTo($this->deadline($order));
+        $bakongResult = 'unpaid';
         if (self::mode() === 'bakong' && ($over || Cache::add("khqr-check:{$order->id}", true, now()->addSeconds(self::CHECK_EVERY_SECONDS)))) {
-            $this->checkWithBakong($order);
+            $bakongResult = $this->checkWithBakong($order);
             $order = $order->fresh();
         }
 
-        if ($over && $order->status === OrderStatus::Pending) {
+        if ($over && $bakongResult !== 'unknown' && $order->status === OrderStatus::Pending) {
             try {
                 $order = $this->status->cancelAutomatically($order, 'the KHQR payment time ended.');
             } catch (ValidationException) {
@@ -121,7 +126,7 @@ class KhqrPaymentService
     /** Test mode only: pays the newest waiting QR with no real money. */
     public function simulate(Order $order): Order
     {
-        if (self::mode() !== 'test') {
+        if (app()->isProduction() || self::mode() !== 'test') {
             throw new NotFoundHttpException;
         }
         $order = $this->refresh($order);
@@ -145,12 +150,16 @@ class KhqrPaymentService
         return $this->markPaid($order, $payment, ['by_staff_id' => $staff->id, 'amount' => $payment->amount, 'currency' => $payment->currency], "KHQR, confirmed by staff: {$note}", $staff);
     }
 
-    /** Asks Bakong about every waiting QR of the order. Bakong being unavailable never breaks the page. */
-    private function checkWithBakong(Order $order): void
+    /**
+     * Asks Bakong about every waiting QR of the order. Bakong being unavailable never breaks the page.
+     *
+     * @return 'paid'|'unpaid'|'unknown'
+     */
+    private function checkWithBakong(Order $order): string
     {
         foreach ($this->pendingQrs($order) as $payment) {
             if (! self::takeDailyCheck()) {
-                return; // each Bakong request counts towards its 100-a-day limit
+                return 'unknown'; // each Bakong request counts towards its 100-a-day limit
             }
             try {
                 $transaction = $this->bakong->checkByMd5($payment->provider_transaction_id);
@@ -162,14 +171,16 @@ class KhqrPaymentService
                     Log::warning('Bakong check failed', ['reason' => $e->reason, 'message' => $e->getMessage(), 'order_id' => $order->id]);
                 }
 
-                return;
+                return 'unknown';
             }
             if ($transaction !== null) {
                 $this->markPaid($order, $payment, $transaction, 'KHQR (Bakong)');
 
-                return;
+                return 'paid';
             }
         }
+
+        return 'unpaid';
     }
 
     /**

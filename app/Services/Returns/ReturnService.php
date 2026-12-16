@@ -180,7 +180,7 @@ class ReturnService
             }
             $externalRefund = Money::format($allocation['external']);
 
-            foreach ($locked->items as $item) {
+            foreach ($locked->items->sortBy(fn ($item) => $item->orderItem->book_variant_id) as $item) {
                 $this->inventory->restockFromReturn($item->orderItem->book_variant_id, $item->quantity, $locked, $staff);
             }
 
@@ -297,9 +297,14 @@ class ReturnService
         return $resolved;
     }
 
-    /** True when every physical copy in the order is in a refunded return. */
+    /** True when every item in the order is physical and every copy is in a refunded return. */
     private function everythingReturned(Order $order): bool
     {
+        $items = $order->items()->with('variant')->get();
+        if ($items->contains(fn ($item) => $item->variant->format->isDigital())) {
+            return false;
+        }
+
         $refunded = DB::table('return_items')
             ->join('returns', 'returns.id', '=', 'return_items.return_id')
             ->where('returns.order_id', $order->id)
@@ -308,9 +313,7 @@ class ReturnService
             ->selectRaw('return_items.order_item_id, SUM(return_items.quantity) AS qty')
             ->pluck('qty', 'order_item_id');
 
-        return $order->items()->with('variant')->get()
-            ->filter(fn ($item) => ! $item->variant->format->isDigital())
-            ->every(fn ($item) => (int) ($refunded[$item->id] ?? 0) >= $item->quantity);
+        return $items->every(fn ($item) => (int) ($refunded[$item->id] ?? 0) >= $item->quantity);
     }
 
     /** order_item_id => copies already in a requested, approved or refunded return. */

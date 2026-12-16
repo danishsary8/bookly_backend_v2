@@ -86,9 +86,12 @@ class Referrals
             if ($referral->status !== 'qualified') {
                 return;
             }
-            if (! $order || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Returned], true) || $order->returns()->exists()) {
+            if (! $order || in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Returned], true) || $order->returns()->where('status', \App\Enums\ReturnStatus::Refunded)->exists()) {
                 $this->void($id);
 
+                return;
+            }
+            if ($order->returns()->whereIn('status', [\App\Enums\ReturnStatus::Requested, \App\Enums\ReturnStatus::Approved])->exists()) {
                 return;
             }
             $delivered = $order->statusHistory()->where('status', 'delivered')->min('created_at');
