@@ -5,9 +5,13 @@ namespace App\Console\Commands;
 use App\Models\Author;
 use App\Models\Book;
 use App\Models\Category;
+use App\Models\EbookFile;
 use App\Models\Publisher;
 use App\Models\Series;
+use App\Services\Ebooks\EbookPages;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class PurgeTrash extends Command
 {
@@ -48,7 +52,7 @@ class PurgeTrash extends Command
             $query->chunkById(100, function ($items) use ($type, &$count): void {
                 foreach ($items as $item) {
                     if ($item instanceof Book) {
-                        $hasOrders = \Illuminate\Support\Facades\DB::table('order_items')
+                        $hasOrders = DB::table('order_items')
                             ->join('book_variants', 'book_variants.id', '=', 'order_items.book_variant_id')
                             ->where('book_variants.book_id', $item->id)
                             ->exists();
@@ -58,12 +62,12 @@ class PurgeTrash extends Command
                     }
 
                     try {
-                        if ($item instanceof Book && ($ebook = \App\Models\EbookFile::where('book_id', $item->id)->first()) !== null) {
-                            \App\Services\Ebooks\EbookPages::disk()->deleteDirectory($ebook->path);
+                        if ($item instanceof Book && ($ebook = EbookFile::where('book_id', $item->id)->first()) !== null) {
+                            EbookPages::disk()->deleteDirectory($ebook->path);
                         }
                         $item->forceDelete();
                         $count++;
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         report($e);
                         $this->warn("Skipped {$type} #{$item->getKey()}: {$e->getMessage()}");
                     }
