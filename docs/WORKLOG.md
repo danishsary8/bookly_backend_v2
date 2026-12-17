@@ -901,3 +901,11 @@ Branch: `claude/blissful-ramanujan-kg733a` (work branch from the cloud session; 
 - Helper: takes `context` (last filters) so "cheaper ones", "in Khmer", "ebooks only", "newest first" refine the last search; answers "books by X" and "books like X"; a bare title ("dune", "hary poter") now finds the book; says when it used a similar spelling or dropped the words, and says so when filters leave no books; returns suggestion chips.
 - OpenAPI and `API.md` updated. Tests: 1128 total (new: SearchSuggestTest 13, SearchInsightsTest 3, RelatedReasonsTest 5, AssistantContextTest 17). Pint clean.
 - Khmer wording for the new helper sentences and chips needs a native speaker's check.
+- Follow-ups (same branch):
+  - `search:prune` (nightly 03:40, in `MaintenanceTasks`, so the free host runs it too) deletes search terms not searched for in 180 days.
+  - Search: a top-level category's name finds the books in its subcategories ("kids", "self help"), and scifi/sci-fi, children and ya also match science fiction, kids and young adult, while still matching the word itself.
+  - Helper:
+    - No longer searches for request words ("about", "on", "i want").
+    - Understands cheap/cheapest (price order), top rated, an age (`age` filter) and gifts or "something to read" (best sellers).
+    - New intent `book` answers "who wrote X", "how much is X" and "is X in stock" from the catalogue.
+  - Tests: 1144 total (new: SearchSynonymsTest 3, AssistantBookQuestionsTest 9, plus prune and filler cases).
