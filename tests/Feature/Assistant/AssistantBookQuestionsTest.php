@@ -133,4 +133,14 @@ class AssistantBookQuestionsTest extends TestCase
         $this->assertNotSame('book', $answer['intent']);
         $this->assertSame([], $answer['books'] ?? []);
     }
+
+    public function test_a_fact_is_only_given_when_the_title_really_matches(): void
+    {
+        $this->book('The Psychology of Money', 12, ['description' => 'About money and the month ahead.']);
+        $this->book('Home Delivery Recipes', 8, ['description' => 'Fast delivery meals.']);
+
+        $this->assertNotSame('book', $this->ask('who is the author of the month')['intent']);
+        $this->assertSame('delivery', $this->ask('is delivery available')['intent']);
+        $this->assertSame('book', $this->ask('who wrote the psychology of mony')['intent']);
+    }
 }

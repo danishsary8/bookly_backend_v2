@@ -201,11 +201,11 @@ class RulesEngine implements AssistantEngine
                     continue;
                 }
                 $title = trim(preg_replace('/^(?:the book|book|សៀវភៅ)\s+/u', '', trim($match[1])));
-                if (mb_strlen($title) < 2) {
+                if (mb_strlen($title) < 2 || $this->isShopTopic($title)) {
                     return null;
                 }
                 $book = $this->search(['q' => $title, 'per_page' => 1])['data'][0] ?? null;
-                if ($book === null) {
+                if ($book === null || ! $this->titleMatches($title, (string) $book['title'])) {
                     return null;
                 }
                 $name = (string) $book['title'];
@@ -222,6 +222,41 @@ class RulesEngine implements AssistantEngine
         }
 
         return null;
+    }
+
+    /** "is delivery available", "how much is shipping": about the shop, answered by the topic rules, not a title. */
+    private function isShopTopic(string $asked): bool
+    {
+        $rest = preg_replace('/\b(?:delivery|deliver|shipping|ship|cash on|cash|payment|pay|khqr|bakong|ebooks?|e books?|audiobooks?|returns?|refunds?|exchange|coupons?|vouchers?|discounts?|offers?|gift wrap|wrapping|pick ?up|the shop|shop|store|to|in|on|for|my|a|the|phnom penh|provinces?|siem reap|battambang)\b|ដឹកជញ្ជូន|ទូទាត់|បង់ប្រាក់/u', ' ', $this->text->normalize($asked));
+
+        return trim($rest) === '';
+    }
+
+    /**
+     * A fact is about one book, so every word asked must be in its title, allowing a small typo per word ("hobit",
+     * "mony"). A search can also match a description or category, which is fine for a list but not for a fact.
+     */
+    private function titleMatches(string $asked, string $title): bool
+    {
+        $titleWords = preg_split('/\s+/u', $this->text->normalize($title), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        foreach (preg_split('/\s+/u', $this->text->normalize($asked), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $word) {
+            if (in_array($word, ['the', 'a', 'an', 'of', 'and'], true)) {
+                continue;
+            }
+            $allowed = Book::isKhmerWord($word) ? 0 : max(1, intdiv(mb_strlen($word), 4));
+            $found = false;
+            foreach ($titleWords as $candidate) {
+                if ($candidate === $word || (Book::isKhmerWord($word) ? str_contains($candidate, $word) : levenshtein($word, $candidate) <= $allowed)) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (! $found && ! (Book::isKhmerWord($word) && str_contains($this->text->normalize($title), $word))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** "books by Jane Austen", "Austen's books", "ស្នាដៃ ...": that author's books. */
