@@ -907,5 +907,5 @@ Branch: `claude/blissful-ramanujan-kg733a` (work branch from the cloud session; 
   - Helper:
     - No longer searches for request words ("about", "on", "i want").
     - Understands cheap/cheapest (price order), top rated, an age (`age` filter) and gifts or "something to read" (best sellers).
-    - New intent `book` answers "who wrote X", "how much is X" and "is X in stock" from the catalogue.
-  - Tests: 1144 total (new: SearchSynonymsTest 3, AssistantBookQuestionsTest 9, plus prune and filler cases).
+    - New intent `book` answers "who wrote X", "how much is X" and "is X in stock" from the catalogue (only when every asked word is in the title; shop topics like delivery are left to the shop answers).
+  - Tests: 1145 total (new: SearchSynonymsTest 3, AssistantBookQuestionsTest 10, plus prune and filler cases).
