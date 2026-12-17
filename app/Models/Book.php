@@ -202,13 +202,80 @@ class Book extends Model
     }
 
     /**
+     * Common words shoppers type that no title or category uses. Each one also matches itself, so a title with the
+     * word still matches. "sci fi" / "sci-fi" are joined to "scifi" before the words are split.
+     *
+     * @var array<string, list<string>>
+     */
+    private const SEARCH_SYNONYMS = [
+        'scifi' => ['science', 'fiction'],
+        'children' => ['kids'],
+        'childrens' => ['kids'],
+        'ya' => ['young', 'adult'],
+        'selfhelp' => ['self', 'help'],
+        'nonfiction' => ['non', 'fiction'],
+    ];
+
+    /** A book's category matches by its own name or by its parent's name (books sit in subcategories of "Kids"). */
+    private static function whereCategoryOrParent(Builder $category, \Closure $nameMatches): void
+    {
+        $category->where(fn ($own) => $nameMatches($own, 'categories.name'))
+            ->orWhereIn('categories.parent_id', fn ($parents) => $parents->select('parents.id')->from('categories as parents')
+                ->whereNull('parents.deleted_at')
+                ->where(fn ($named) => $nameMatches($named, 'parents.name')));
+    }
+
+    /**
+     * One search word: in the title, description, an author, the series, a category, or a category's parent (a top-level
+     * category such as "Kids" has its books in its subcategories). With several words, an English stop word is skipped.
+     */
+    private static function whereWordMatches(Builder $q, string $word, bool $many): void
+    {
+        if (self::isKhmerWord($word)) {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word);
+            $like = "%{$escaped}%";
+            $categoryName = fn ($c, string $column) => $c
+                ->where($column, 'ILIKE', $like)
+                ->orWhereRaw("replace({$column}, chr(8203), '') ILIKE ?", [$like]);
+
+            $q->where('books.title', 'ILIKE', $like)
+                ->orWhereRaw("replace(books.title, chr(8203), '') ILIKE ?", [$like])
+                ->orWhere('books.description', 'ILIKE', $like)
+                ->orWhereRaw("replace(coalesce(books.description, ''), chr(8203), '') ILIKE ?", [$like])
+                ->orWhereHas('authors', fn (Builder $a) => $a
+                    ->where('authors.name', 'ILIKE', $like)
+                    ->orWhereRaw("replace(authors.name, chr(8203), '') ILIKE ?", [$like]))
+                ->orWhereHas('series', fn (Builder $s) => $s
+                    ->where('series.name', 'ILIKE', $like)
+                    ->orWhereRaw("replace(series.name, chr(8203), '') ILIKE ?", [$like]))
+                ->orWhereHas('categories', fn (Builder $c) => self::whereCategoryOrParent($c, $categoryName));
+
+            return;
+        }
+
+        $prefix = $word.':*';
+        $categoryName = fn ($c, string $column) => $c
+            ->whereRaw("to_tsvector('english', {$column}) @@ to_tsquery('english', ?)", [$prefix])
+            ->orWhereRaw("to_tsvector('simple', {$column}) @@ to_tsquery('simple', ?)", [$prefix]);
+        $q->whereRaw("books.search_vector @@ to_tsquery('english', ?)", [$prefix])
+            ->orWhereRaw("to_tsvector('simple', books.title) @@ to_tsquery('simple', ?)", [$prefix])
+            ->orWhereRaw("to_tsvector('simple', coalesce(books.description, '')) @@ to_tsquery('simple', ?)", [$prefix])
+            ->orWhereHas('authors', fn (Builder $a) => $a->whereRaw("to_tsvector('simple', authors.name) @@ to_tsquery('simple', ?)", [$prefix]))
+            ->orWhereHas('series', fn (Builder $s) => $s
+                ->whereRaw("to_tsvector('english', series.name) @@ to_tsquery('english', ?)", [$prefix])
+                ->orWhereRaw("to_tsvector('simple', series.name) @@ to_tsquery('simple', ?)", [$prefix]))
+            ->orWhereHas('categories', fn (Builder $c) => self::whereCategoryOrParent($c, $categoryName))
+            ->when($many, fn (Builder $q) => $q->orWhereRaw("numnode(to_tsquery('english', ?)) = 0", [$prefix]));
+    }
+
+    /**
      * Every word must match somewhere: the title or description, an author, the series or a category name.
      * Khmer words are matched via case-insensitive substring ILIKE using trigram indexes, with U+200B removed.
      * Latin words use full-text search vectors with prefix matching.
      */
     public function scopeSearch(Builder $query, string $term): Builder
     {
-        $words = self::searchWords($term);
+        $words = self::searchWords(preg_replace('/\\bsci[\\s-]+fi\\b/iu', 'scifi', $term));
         $code = self::searchCode($term);
         if ($words === [] && $code === null) {
             return $query->whereRaw('false');
@@ -217,39 +284,20 @@ class Book extends Model
         return $query->where(function (Builder $match) use ($words, $code) {
             if ($words !== []) {
                 $match->where(function (Builder $text) use ($words) {
+                    $many = count($words) > 1;
                     foreach ($words as $word) {
-                        if (self::isKhmerWord($word)) {
-                            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word);
-                            $like = "%{$escaped}%";
-
-                            $text->where(fn (Builder $q) => $q
-                                ->where('books.title', 'ILIKE', $like)
-                                ->orWhereRaw("replace(books.title, chr(8203), '') ILIKE ?", [$like])
-                                ->orWhere('books.description', 'ILIKE', $like)
-                                ->orWhereRaw("replace(coalesce(books.description, ''), chr(8203), '') ILIKE ?", [$like])
-                                ->orWhereHas('authors', fn (Builder $a) => $a
-                                    ->where('authors.name', 'ILIKE', $like)
-                                    ->orWhereRaw("replace(authors.name, chr(8203), '') ILIKE ?", [$like]))
-                                ->orWhereHas('series', fn (Builder $s) => $s
-                                    ->where('series.name', 'ILIKE', $like)
-                                    ->orWhereRaw("replace(series.name, chr(8203), '') ILIKE ?", [$like]))
-                                ->orWhereHas('categories', fn (Builder $c) => $c
-                                    ->where('categories.name', 'ILIKE', $like)
-                                    ->orWhereRaw("replace(categories.name, chr(8203), '') ILIKE ?", [$like])));
+                        $expansion = self::SEARCH_SYNONYMS[$word] ?? null;
+                        if ($expansion === null) {
+                            $text->where(fn (Builder $q) => self::whereWordMatches($q, $word, $many));
                         } else {
-                            $prefix = $word.':*';
+                            // The word itself ("Children of Time") or what shoppers mean by it ("children" = Kids).
                             $text->where(fn (Builder $q) => $q
-                                ->whereRaw("books.search_vector @@ to_tsquery('english', ?)", [$prefix])
-                                ->orWhereRaw("to_tsvector('simple', books.title) @@ to_tsquery('simple', ?)", [$prefix])
-                                ->orWhereRaw("to_tsvector('simple', coalesce(books.description, '')) @@ to_tsquery('simple', ?)", [$prefix])
-                                ->orWhereHas('authors', fn (Builder $a) => $a->whereRaw("to_tsvector('simple', authors.name) @@ to_tsquery('simple', ?)", [$prefix]))
-                                ->orWhereHas('series', fn (Builder $s) => $s
-                                    ->whereRaw("to_tsvector('english', series.name) @@ to_tsquery('english', ?)", [$prefix])
-                                    ->orWhereRaw("to_tsvector('simple', series.name) @@ to_tsquery('simple', ?)", [$prefix]))
-                                ->orWhereHas('categories', fn (Builder $c) => $c
-                                    ->whereRaw("to_tsvector('english', categories.name) @@ to_tsquery('english', ?)", [$prefix])
-                                    ->orWhereRaw("to_tsvector('simple', categories.name) @@ to_tsquery('simple', ?)", [$prefix]))
-                                ->when(count($words) > 1, fn (Builder $q) => $q->orWhereRaw("numnode(to_tsquery('english', ?)) = 0", [$prefix])));
+                                ->where(fn (Builder $own) => self::whereWordMatches($own, $word, $many))
+                                ->orWhere(function (Builder $meant) use ($expansion) {
+                                    foreach ($expansion as $part) {
+                                        $meant->where(fn (Builder $q) => self::whereWordMatches($q, $part, false));
+                                    }
+                                }));
                         }
                     }
                 });
