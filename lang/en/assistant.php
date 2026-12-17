@@ -21,6 +21,7 @@ return [
     'wishlist' => 'Tap the heart icon on any book to save it to your Wishlist, or organize titles into Reading Lists. You can also enable Price-drop emails in Account → Profile.',
     'credit' => 'Available store credit and return vouchers appear in your Account overview and can be used towards your next checkout.',
     'books' => 'Here are matching books from our catalogue.',
+    'books_none' => 'No books match all of those filters. Try removing one, or tap a suggestion below.',
     'author' => 'Books by :name:',
     'similar' => 'If you liked “:title”, you may also like these:',
     'notice_typo' => 'No exact match, so these use a similar spelling.',

@@ -183,4 +183,64 @@ class AssistantContextTest extends TestCase
             }
         }
     }
+
+    public function test_a_bare_title_finds_the_book(): void
+    {
+        $dune = $this->book('Dune');
+        $this->book('Emma');
+
+        $answer = $this->ask('dune');
+
+        $this->assertSame('books', $answer['intent']);
+        $this->assertSame([$dune->id], array_column($answer['books'], 'id'));
+        $this->assertSame('dune', $answer['context']['filters']['q']);
+        $this->assertDatabaseCount('assistant_unanswered', 0);
+    }
+
+    public function test_a_misspelt_bare_title_finds_the_book_and_says_so(): void
+    {
+        $potter = $this->book('Harry Potter and the Chamber of Secrets');
+
+        $answer = $this->ask('hary poter');
+
+        $this->assertSame('books', $answer['intent']);
+        $this->assertSame([$potter->id], array_column($answer['books'], 'id'));
+        $this->assertSame(__('assistant.notice_typo'), $answer['notice']);
+    }
+
+    public function test_a_long_question_with_no_cue_is_still_unknown(): void
+    {
+        $this->book('Dune');
+
+        $answer = $this->ask('my cousin says the dune paperback smells odd and the cover is bent');
+
+        $this->assertSame('unknown', $answer['intent']);
+    }
+
+    public function test_gibberish_stays_unknown(): void
+    {
+        $this->book('Dune');
+
+        $this->assertSame('unknown', $this->ask('qwxz')['intent']);
+    }
+
+    public function test_a_chatty_question_made_of_common_words_is_not_a_title_search(): void
+    {
+        $this->book('Justice: What Is the Right Thing to Do?');
+        $this->book('This Is Your Brain on Music');
+
+        $this->assertSame('unknown', $this->ask('what can you do')['intent']);
+        $this->assertSame('unknown', $this->ask('are you there?')['intent']);
+    }
+
+    public function test_a_refinement_with_no_matches_says_so(): void
+    {
+        $this->book('English Manga', 6)->categories()->attach($this->manga);
+
+        $answer = $this->ask('in khmer', ['filters' => ['category_id' => $this->manga->id]]);
+
+        $this->assertSame([], $answer['books']);
+        $this->assertSame(__('assistant.books_none'), $answer['text']);
+        $this->assertNotSame(__('assistant.books_none'), 'assistant.books_none');
+    }
 }

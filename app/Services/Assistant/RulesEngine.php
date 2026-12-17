@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\DB;
 
 class RulesEngine implements AssistantEngine
 {
+    /** Common English words that alone never make a title search ("what can you do"). */
+    private const CHAT_WORDS = ['a', 'an', 'the', 'i', 'me', 'my', 'you', 'your', 'we', 'it', 'is', 'are', 'am', 'be', 'was', 'do', 'does', 'did', 'can', 'could', 'will', 'would', 'should', 'what', 'who', 'why', 'how', 'when', 'where', 'which', 'there', 'here', 'this', 'that', 'to', 'of', 'in', 'on', 'for', 'and', 'or', 'not', 'no', 'yes', 'ok', 'okay', 'please', 'help', 'need', 'want', 'have', 'has', 'any', 'some', 'so', 'just', 'really', 'up', 'good', 'great', 'nice', 'cool', 'bye'];
+
     public function __construct(private readonly QuestionText $text, private readonly BookQueryParser $parser) {}
 
     /** Chips offered after answers that are not a book list (each one is a question this engine understands). */
@@ -84,6 +87,9 @@ class RulesEngine implements AssistantEngine
             return $this->booksFor($this->text->redact($question));
         }
         $redacted = $this->text->redact($question);
+        if (($answer = $this->titleLookup($redacted)) !== null) {
+            return $answer;
+        }
         if ($redacted !== '') {
             $hash = hash('sha256', $this->text->normalize($redacted));
             DB::statement('INSERT INTO assistant_unanswered (fingerprint, question, count, last_seen) VALUES (?, ?, 1, ?) ON CONFLICT (fingerprint) DO UPDATE SET count = assistant_unanswered.count + 1, last_seen = EXCLUDED.last_seen', [$hash, $redacted, now()]);
@@ -138,7 +144,34 @@ class RulesEngine implements AssistantEngine
             $notice = $data['data'] !== [] ? __('assistant.notice_broadened') : null;
         }
 
-        return $this->result($intent, $text ?? __('assistant.books'), $link, $data['data'], context: ['filters' => $requested], suggestions: $this->refinementChips($requested), notice: $notice);
+        $text ??= $data['data'] === [] ? __('assistant.books_none') : __('assistant.books');
+
+        return $this->result($intent, $text, $link, $data['data'], context: ['filters' => $requested], suggestions: $this->refinementChips($requested), notice: $notice);
+    }
+
+    /**
+     * Last try before "I could not understand": a short question with no other cue ("dune", "hary poter") is
+     * most likely a title or an author, so search the catalogue for it (with the usual typo tolerance).
+     * Only an answer with books counts; otherwise the question stays unanswered.
+     */
+    private function titleLookup(string $redacted): ?array
+    {
+        $words = preg_split('/\s+/u', trim($redacted), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === [] || count($words) > 6 || mb_strlen(implode('', $words)) < 3) {
+            return null;
+        }
+        $content = array_filter($words, fn (string $word) => ! in_array(mb_strtolower(trim($word, " \t?!.,'\"")), self::CHAT_WORDS, true));
+        if (mb_strlen(implode('', $content)) < 3) {
+            return null; // "what can you do", "are you there?": chat, not a title.
+        }
+        $filters = BookQueryParser::sanitize(['q' => implode(' ', $words)]);
+        $data = $this->search($filters);
+        if ($data['data'] === []) {
+            return null;
+        }
+        $notice = ! empty($data['search']['typo_tolerant']) ? __('assistant.notice_typo') : null;
+
+        return $this->result('books', __('assistant.books'), '/books', $data['data'], context: ['filters' => $filters], suggestions: $this->refinementChips($filters), notice: $notice);
     }
 
     /** @param  array<string, mixed>  $filters */
