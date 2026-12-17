@@ -87,6 +87,7 @@ use App\Http\Controllers\Api\V1\Staff\Promotions\PromotionController as StaffPro
 use App\Http\Controllers\Api\V1\Staff\Promotions\RewardRuleController as StaffRewardRuleController;
 use App\Http\Controllers\Api\V1\Staff\Returns\ReturnController as StaffReturnController;
 use App\Http\Controllers\Api\V1\Staff\Reviews\ReviewController as StaffReviewController;
+use App\Http\Controllers\Api\V1\Staff\SearchInsightsController as StaffSearchInsightsController;
 use App\Http\Controllers\Api\V1\Staff\StaffAssistantController;
 use App\Http\Controllers\Api\V1\Staff\StaffNewsletterController;
 use App\Http\Controllers\Api\V1\Staff\StaffSessionController;
@@ -388,6 +389,8 @@ Route::prefix('staff')->middleware(['auth:sanctum', 'abilities:staff', 'staff.2f
     Route::post('/reviews/{review}/hide', [StaffReviewController::class, 'hide'])->whereNumber('review')->middleware('ability:reviews:manage,admin');
     Route::post('/reviews/{review}/show', [StaffReviewController::class, 'show'])->whereNumber('review')->middleware('ability:reviews:manage,admin');
 
+    // What shoppers search for, and searches that found nothing (2026-12-17).
+    Route::get('/search-insights', StaffSearchInsightsController::class)->middleware('ability:catalog:view,admin');
     Route::get('/books', [StaffBookController::class, 'index'])->middleware('ability:catalog:view,admin');
     Route::get('/books/{book}', [StaffBookController::class, 'show'])->whereNumber('book')->middleware('ability:catalog:view,admin');
     Route::get('/books/{book}/sales', BookSalesController::class)->whereNumber('book')->middleware('ability:catalog:view,admin');
