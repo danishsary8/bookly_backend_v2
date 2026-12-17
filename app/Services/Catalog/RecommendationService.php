@@ -33,12 +33,24 @@ class RecommendationService
      */
     public function getRecommendedIdsForBook(Book $targetBook, int $limit = 6): array
     {
+        return array_column($this->getRecommendationsForBook($targetBook, $limit), 'id');
+    }
+
+    /**
+     * The related books for a book page, each with why it is there: series, similar (AI meaning), also_bought,
+     * same_author, same_category or popular.
+     *
+     * @return list<array{id: int, reason: string}>
+     */
+    public function getRecommendationsForBook(Book $targetBook, int $limit = 6): array
+    {
         $limit = max(1, min(self::CACHED_IDS, $limit));
-        $key = 'books:'.$targetBook->id.':recommendations:v'.self::catalogVersion();
+        $key = 'books:'.$targetBook->id.':recommendations:v2:'.self::catalogVersion();
 
-        $ids = Cache::remember($key, 3600, fn () => $this->computeIdsForBook($targetBook));
+        $reasons = Cache::remember($key, 3600, fn () => $this->computeForBook($targetBook));
+        $ids = array_slice($this->filterInStockAndVisibleIds(array_map('intval', array_keys($reasons))), 0, $limit);
 
-        return array_slice($this->filterInStockAndVisibleIds($ids), 0, $limit);
+        return array_map(fn (int $id) => ['id' => $id, 'reason' => $reasons[$id]], $ids);
     }
 
     /** The catalogue version used in the cache keys of the book lists. */
@@ -56,100 +68,112 @@ class RecommendationService
         Cache::forever(self::VERSION_KEY, self::catalogVersion() + 1);
     }
 
-    /** @return list<int> */
-    private function computeIdsForBook(Book $targetBook): array
+    /** @return array<int, string> book id => reason, best first (the first reason a book earns is kept) */
+    private function computeForBook(Book $targetBook): array
     {
         $limit = self::CACHED_IDS;
+        $found = [];
+        $add = function (array $ids, string $reason) use (&$found, $limit) {
+            foreach ($ids as $id) {
+                if (count($found) >= $limit) {
+                    return;
+                }
+                $found[(int) $id] ??= $reason;
+            }
+        };
+        $exclude = fn () => array_merge([$targetBook->id], array_keys($found));
+        $needed = fn () => $limit - count($found);
 
         // 0. Same series: the next books first, then the earlier ones
-        $collected = collect($targetBook->series_id
-            ? $this->querySeriesBookIds($targetBook->series_id, $targetBook->series_order, [$targetBook->id], $limit)
-            : []);
-
-        // 0.5. Similar books by meaning (up to 6 nearest books by vector cosine distance)
-        if (config('shop.ai_similar_enabled')) {
-            $similarIds = $this->querySemanticSimilarBookIds(
-                $targetBook,
-                array_merge([$targetBook->id], $collected->all()),
-                6
-            );
-            if (! empty($similarIds)) {
-                $validSimilar = $this->filterInStockAndVisibleIds($similarIds);
-                $collected = $collected->concat($validSimilar)->unique()->values();
-            }
+        if ($targetBook->series_id) {
+            $add($this->querySeriesBookIds($targetBook->series_id, $targetBook->series_order, [$targetBook->id], $limit), 'series');
         }
 
-        if ($collected->count() >= $limit) {
-            return $collected->take($limit)->all();
+        // 0.5. Similar books by meaning (up to 6 nearest books by vector cosine distance)
+        if ($needed() > 0 && config('shop.ai_similar_enabled')) {
+            $add($this->filterInStockAndVisibleIds($this->querySemanticSimilarBookIds($targetBook, $exclude(), 6)), 'similar');
         }
 
         // 1. Co-purchases in completed orders (>= 2 shared orders)
-        $coBookIds = $this->queryCoPurchasedBookIds($targetBook->id);
-        if (! empty($coBookIds)) {
-            $validCoBooks = $this->filterInStockAndVisibleIds($coBookIds);
-            $collected = $collected->concat($validCoBooks)->unique()->values();
+        if ($needed() > 0) {
+            $add($this->filterInStockAndVisibleIds($this->queryCoPurchasedBookIds($targetBook->id)), 'also_bought');
         }
 
-        if ($collected->count() >= $limit) {
-            return $collected->take($limit)->all();
-        }
-
-        $excludeIds = array_merge([$targetBook->id], $collected->all());
-        $needed = $limit - $collected->count();
-
-        // 2. Same primary category AND same author (highest topical match)
         $categoryIds = $targetBook->categories()->pluck('categories.id')->all();
         $authorIds = $targetBook->authors()->pluck('authors.id')->all();
 
-        if (! empty($categoryIds) && ! empty($authorIds)) {
-            $sameCategoryAndAuthor = $this->baseBuyableQuery()
-                ->whereNotIn('books.id', $excludeIds)
+        // 2. Same primary category AND same author (highest topical match)
+        if ($needed() > 0 && ! empty($categoryIds) && ! empty($authorIds)) {
+            $add($this->baseBuyableQuery()
+                ->whereNotIn('books.id', $exclude())
                 ->whereHas('categories', fn ($c) => $c->whereIn('categories.id', $categoryIds))
                 ->whereHas('authors', fn ($a) => $a->whereIn('authors.id', $authorIds))
                 ->leftJoinSub($this->unitsSoldSubquery(), 'ca_sales', 'ca_sales.book_id', '=', 'books.id')
                 ->orderByRaw('ca_sales.units_sold DESC NULLS LAST')
                 ->orderByDesc('books.id')
-                ->limit($needed)
+                ->limit($needed())
                 ->pluck('books.id')
-                ->all();
+                ->all(), 'same_author');
+        }
 
-            $collected = $collected->concat($sameCategoryAndAuthor)->unique()->values();
-            $excludeIds = array_merge([$targetBook->id], $collected->all());
-            $needed = $limit - $collected->count();
+        // 2.5. Closest content without AI: same language and at least 2 shared categories, most shared first.
+        if ($needed() > 0 && count($categoryIds) >= 2) {
+            $add($this->querySharedCategoryBookIds($targetBook, $categoryIds, $exclude(), $needed()), 'same_category');
         }
 
         // 3. Same categories (ordered by sales volume / rating)
-        if ($needed > 0 && ! empty($categoryIds)) {
-            $sameCategory = $this->queryCategoryBestSellers($categoryIds, $excludeIds, $needed);
-            $collected = $collected->concat($sameCategory)->unique()->values();
-            $excludeIds = array_merge([$targetBook->id], $collected->all());
-            $needed = $limit - $collected->count();
+        if ($needed() > 0 && ! empty($categoryIds)) {
+            $add($this->queryCategoryBestSellers($categoryIds, $exclude(), $needed()), 'same_category');
         }
 
         // 4. Same author(s) (ordered by rating / recency)
-        if ($needed > 0 && ! empty($authorIds)) {
-            $sameAuthor = $this->baseBuyableQuery()
-                ->whereNotIn('books.id', $excludeIds)
+        if ($needed() > 0 && ! empty($authorIds)) {
+            $add($this->baseBuyableQuery()
+                ->whereNotIn('books.id', $exclude())
                 ->whereHas('authors', fn ($a) => $a->whereIn('authors.id', $authorIds))
                 ->withAvg('approvedReviews as rating_avg', 'rating')
                 ->orderByRaw('rating_avg DESC NULLS LAST')
                 ->orderByDesc('books.id')
-                ->limit($needed)
+                ->limit($needed())
                 ->pluck('books.id')
-                ->all();
-
-            $collected = $collected->concat($sameAuthor)->unique()->values();
-            $excludeIds = array_merge([$targetBook->id], $collected->all());
-            $needed = $limit - $collected->count();
+                ->all(), 'same_author');
         }
 
         // 5. Still short (few books, brand-new book): store best sellers fill the row up to the limit.
-        //    Same-category best sellers already came in step 3, which is sorted by units sold.
-        if ($needed > 0) {
-            $collected = $collected->concat($this->queryPopularBookIds($excludeIds, $needed))->unique()->values();
+        if ($needed() > 0) {
+            $add($this->queryPopularBookIds($exclude(), $needed()), 'popular');
         }
 
-        return $collected->take($limit)->all();
+        return $found;
+    }
+
+    /**
+     * Buyable books in the target's language sharing at least 2 of its categories, most shared categories first,
+     * then best sellers.
+     *
+     * @param  list<int>  $categoryIds
+     * @param  list<int>  $excludeIds
+     * @return list<int>
+     */
+    private function querySharedCategoryBookIds(Book $targetBook, array $categoryIds, array $excludeIds, int $limit): array
+    {
+        $shared = DB::table('book_categories')
+            ->select('book_id', DB::raw('COUNT(*) as shared'))
+            ->whereIn('category_id', $categoryIds)
+            ->groupBy('book_id')
+            ->havingRaw('COUNT(*) >= 2');
+
+        return $this->baseBuyableQuery()
+            ->joinSub($shared, 'shared_categories', 'shared_categories.book_id', '=', 'books.id')
+            ->whereNotIn('books.id', $excludeIds)
+            ->when($targetBook->language, fn ($q, $language) => $q->where('books.language', $language))
+            ->leftJoinSub($this->unitsSoldSubquery(), 'sc_sales', 'sc_sales.book_id', '=', 'books.id')
+            ->orderByDesc('shared_categories.shared')
+            ->orderByRaw('sc_sales.units_sold DESC NULLS LAST')
+            ->orderByDesc('books.id')
+            ->limit($limit)
+            ->pluck('books.id')
+            ->all();
     }
 
     /**

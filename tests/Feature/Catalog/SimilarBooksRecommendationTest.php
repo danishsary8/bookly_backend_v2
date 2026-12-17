@@ -108,7 +108,7 @@ class SimilarBooksRecommendationTest extends TestCase
 
         // 3) Dissimilar book is NOT matched as similar
         $dissimilarItem = collect($items)->firstWhere('id', $dissimilarBook->id);
-        $this->assertArrayNotHasKey('recommendation_reason', $dissimilarItem ?? []);
+        $this->assertNotSame('similar', $dissimilarItem['recommendation_reason'] ?? null);
 
         // Also directly verify querySemanticSimilarBookIds excludes it
         $semanticIds = app(RecommendationService::class)->querySemanticSimilarBookIds($target);
@@ -122,9 +122,9 @@ class SimilarBooksRecommendationTest extends TestCase
         $similarItem = collect($items)->firstWhere('id', $similarBook->id);
         $this->assertSame('similar', $similarItem['recommendation_reason'] ?? null);
 
-        // Series item does not have recommendation_reason: "similar"
+        // Series item says "series", not "similar"
         $seriesItem = collect($items)->firstWhere('id', $seriesVol2->id);
-        $this->assertArrayNotHasKey('recommendation_reason', $seriesItem);
+        $this->assertSame('series', $seriesItem['recommendation_reason']);
     }
 
     public function test_similar_books_fallback_to_original_rules_when_feature_disabled(): void
@@ -140,9 +140,9 @@ class SimilarBooksRecommendationTest extends TestCase
         $res = $this->getJson("/api/v1/books/{$target->id}/related")->assertOk();
         $items = $res->json('data');
 
-        // When disabled, no items have recommendation_reason: "similar"
+        // When disabled, no item is marked "similar" (they carry the non-AI reasons instead)
         foreach ($items as $item) {
-            $this->assertArrayNotHasKey('recommendation_reason', $item);
+            $this->assertNotSame('similar', $item['recommendation_reason'] ?? null);
         }
     }
 

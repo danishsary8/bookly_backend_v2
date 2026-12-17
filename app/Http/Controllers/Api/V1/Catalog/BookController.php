@@ -237,18 +237,14 @@ class BookController extends Controller
         $targetBook = Book::query()->visible()->findOrFail($book);
         $limit = max(1, min(12, (int) $request->query('limit', 6)));
 
-        $results = $recommender->getRecommendedIdsForBook($targetBook, $limit);
-        $books = $this->catalogQuery()->whereIn('books.id', $results)->get();
+        // Each related book says why it is there (series, similar, also_bought, same_author, same_category, popular).
+        $results = $recommender->getRecommendationsForBook($targetBook, $limit);
+        $books = $this->catalogQuery()->whereIn('books.id', array_column($results, 'id'))->get()->keyBy('id');
 
-        $similarIds = config('shop.ai_similar_enabled')
-            ? $recommender->querySemanticSimilarBookIds($targetBook, [$targetBook->id], 6)
-            : [];
-        $similarLookup = array_flip($similarIds);
-
-        $ordered = collect($results)->map(function ($id) use ($books, $similarLookup) {
-            $b = $books->firstWhere('id', $id);
-            if ($b && isset($similarLookup[$id])) {
-                $b->recommendation_reason = 'similar';
+        $ordered = collect($results)->map(function (array $item) use ($books) {
+            $b = $books->get($item['id']);
+            if ($b) {
+                $b->recommendation_reason = $item['reason'];
             }
 
             return $b;
