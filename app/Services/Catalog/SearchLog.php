@@ -16,6 +16,9 @@ class SearchLog
 
     public const TRENDING_DAYS = 30;
 
+    /** Insights show at most 90 days and trending 30, so older terms are never shown again. */
+    public const KEEP_DAYS = 180;
+
     public static function normalize(string $term): string
     {
         $term = mb_strtolower($term, 'UTF-8');
@@ -58,6 +61,12 @@ class SearchLog
             ->limit($limit)
             ->pluck('term')
             ->all();
+    }
+
+    /** Deletes terms nobody searched for in KEEP_DAYS days. Returns how many were removed. */
+    public function prune(): int
+    {
+        return SearchQuery::where('last_searched_at', '<', now()->subDays(self::KEEP_DAYS))->delete();
     }
 
     /** An email address or a phone-like run of digits: never stored. */

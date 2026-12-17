@@ -45,6 +45,8 @@ class MaintenanceTasks
             ['name' => 'check-preorder-releases', 'command' => 'preorders:check-releases', 'parameters' => [], 'cron' => '0 * * * *'],
             // Cover pictures that were replaced or uploaded but never saved, older than a week (owner 2026-11-15).
             ['name' => 'prune-covers', 'command' => 'media:prune-covers', 'parameters' => [], 'cron' => '30 3 * * 0'],
+            // Search-log terms nobody searched for in 180 days (App\Services\Catalog\SearchLog).
+            ['name' => 'search-log', 'command' => 'search:prune', 'parameters' => [], 'cron' => '40 3 * * *'],
             ['name' => 'demo-reset', 'command' => 'demo:reset', 'parameters' => [], 'cron' => '0 * * * *'],
         ];
     }

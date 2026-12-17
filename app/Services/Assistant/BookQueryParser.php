@@ -155,7 +155,8 @@ class BookQueryParser
             $filters['language'] = 'English';
             $text = preg_replace('/\benglish\b/u', ' ', $text);
         }
-        $text = preg_replace('/\b(?:find|search|show|me|for|books|book|please|a|an|the|recommend|some|good)\b/u', ' ', $text);
+        // Request words, not what to look for ("can you show me some books about space"). "of" and "and" stay: titles use them.
+        $text = preg_replace('/\b(?:find|search|show|me|for|books|book|please|a|an|the|recommend|some|good|about|on|i|want|need|looking|can|could|you|do|have|has|any|get|give|is|are|there|something|anything|novel|novels|read)\b|អំពី/u', ' ', $text);
         if (preg_match('/\b(?:best\s*sellers?|bestsellers?|popular)\b|លក់ដាច់|ពេញនិយម/u', $text, $match)) {
             $filters['sort'] = 'best_selling';
             $text = str_replace($match[0], ' ', $text);

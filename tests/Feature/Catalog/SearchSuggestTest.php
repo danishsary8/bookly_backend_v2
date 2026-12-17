@@ -6,8 +6,10 @@ use App\Models\Author;
 use App\Models\Book;
 use App\Models\BookVariant;
 use App\Models\Category;
+use App\Models\SearchQuery;
 use App\Models\Series;
 use App\Services\Catalog\SearchLog;
+use App\Support\MaintenanceTasks;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -178,5 +180,20 @@ class SearchSuggestTest extends TestCase
         $this->suggest('dun');
 
         $this->assertDatabaseCount('search_queries', 0);
+    }
+
+    public function test_prune_removes_terms_not_searched_for_180_days(): void
+    {
+        SearchQuery::create(['term' => 'old term', 'searches' => 40, 'last_results' => 2, 'last_searched_at' => now()->subDays(181)]);
+        SearchQuery::create(['term' => 'recent term', 'searches' => 1, 'last_results' => 0, 'last_searched_at' => now()->subDays(179)]);
+
+        $this->artisan('search:prune')->assertSuccessful();
+
+        $this->assertSame(['recent term'], SearchQuery::pluck('term')->all());
+    }
+
+    public function test_prune_is_part_of_the_nightly_housekeeping(): void
+    {
+        $this->assertContains('search:prune', array_column(MaintenanceTasks::all(), 'command'));
     }
 }

@@ -243,4 +243,28 @@ class AssistantContextTest extends TestCase
         $this->assertSame(__('assistant.books_none'), $answer['text']);
         $this->assertNotSame(__('assistant.books_none'), 'assistant.books_none');
     }
+
+    public function test_filler_words_are_not_searched_for(): void
+    {
+        $cooking = Category::factory()->create(['name' => 'Cooking', 'slug' => 'cooking']);
+        $parser = app(BookQueryParser::class);
+
+        $this->assertSame('hary poter', $parser->parse('books about hary poter')['q']);
+        $this->assertSame('space', $parser->parse('i want a book about space')['q']);
+        $this->assertSame('dinosaurs', $parser->parse('can you show me some books on dinosaurs?')['q']);
+        $cookingFilters = $parser->parse('books on cooking');
+        $this->assertSame($cooking->id, $cookingFilters['category_id']);
+        $this->assertArrayNotHasKey('q', $cookingFilters);
+        $this->assertSame('of mice and men', $parser->parse('find of mice and men')['q']);
+    }
+
+    public function test_books_about_a_misspelt_title_uses_the_similar_spelling(): void
+    {
+        $potter = $this->book('Harry Potter and the Chamber of Secrets');
+
+        $answer = $this->ask('books about hary poter');
+
+        $this->assertSame([$potter->id], array_column($answer['books'], 'id'));
+        $this->assertSame(__('assistant.notice_typo'), $answer['notice']);
+    }
 }
