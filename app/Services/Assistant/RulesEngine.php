@@ -36,7 +36,7 @@ class RulesEngine implements AssistantEngine
                 || ($this->matches($normalized, ['order']) && $this->matches($normalized, ['status', 'where', 'track'])))) {
             return $this->order($question, $customer);
         }
-        if (($answer = $this->byAuthor($normalized)) !== null || ($answer = $this->similarTo($normalized)) !== null) {
+        if (($answer = $this->byAuthor($normalized)) !== null || ($answer = $this->similarTo($normalized)) !== null || ($answer = $this->bookFact($normalized)) !== null) {
             return $answer;
         }
         foreach (AssistantFaq::where('is_active', true)->cursor() as $faq) {
@@ -49,7 +49,7 @@ class RulesEngine implements AssistantEngine
                 }
             }
         }
-        if (($this->matches($normalized, ['search', 'find', 'manga', 'comics', 'grade', 'english file', 'under', 'below', 'best seller', 'best sellers', 'bestseller', 'bestsellers', 'popular', 'new arrival', 'new arrivals', 'recommend', 'ស្វែងរក', 'ថ្នាក់ទី', 'ក្រោម', 'លក់ដាច់', 'ពេញនិយម', 'ណែនាំ'])
+        if (($this->matches($normalized, ['search', 'find', 'manga', 'comics', 'grade', 'english file', 'under', 'below', 'best seller', 'best sellers', 'bestseller', 'bestsellers', 'popular', 'new arrival', 'new arrivals', 'recommend', 'cheap', 'cheapest', 'top rated', 'highest rated', 'best rated', 'year old', 'years old', 'gift', 'gifts', 'present', 'something to read', 'what should i read', 'what to read', 'អាយុ', 'កាដូ', 'អំណោយ', 'ស្វែងរក', 'ថ្នាក់ទី', 'ក្រោម', 'លក់ដាច់', 'ពេញនិយម', 'ណែនាំ'])
                 || preg_match('/\b[abc][12]\b/u', $normalized))
             && ! $this->matches($normalized, ['read ebook', 'ebook help', 'download', 'device', 'អានសៀវភៅ', 'ឧបករណ៍'])) {
             return $this->booksFor($this->text->redact($question));
@@ -123,7 +123,9 @@ class RulesEngine implements AssistantEngine
             return $this->result('books', __('assistant.books'), '/books', suggestions: $this->refinementChips([]));
         }
 
-        return $this->books($this->parser->parse($question));
+        $gift = preg_match(BookQueryParser::PICKS, $this->text->normalize($question)) === 1 && $this->matches($this->text->normalize($question), ['gift', 'gifts', 'present', 'presents', 'កាដូ', 'អំណោយ']);
+
+        return $this->books($this->parser->parse($question), text: $gift ? __('assistant.gift') : null);
     }
 
     /**
@@ -180,6 +182,46 @@ class RulesEngine implements AssistantEngine
         $query = Request::create('/api/v1/books', 'GET', $filters + ['per_page' => 5]);
 
         return app(BookController::class)->index($query)->response($query)->getData(true);
+    }
+
+    /**
+     * One fact about one book: "who wrote Dune", "how much is The Hobbit", "is Dune in stock". The title is searched
+     * like any book search (typo tolerant); nothing found means this is not that kind of question.
+     */
+    private function bookFact(string $normalized): ?array
+    {
+        $patterns = [
+            'author' => ['/^(?:who (?:wrote|is the (?:author|writer) of)|(?:the )?(?:author|writer) of) (.+)$/u', '/^(?:អ្នកណា(?:ជា)?(?:អ្នក)?(?:សរសេរ|និពន្ធ)|អ្នកនិពន្ធ(?:នៃ|របស់)?)\s*(.+)$/u'],
+            'price' => ['/^(?:how much (?:is|are|does|for)|what (?:is|s) the price (?:of|for)|(?:the )?price (?:of|for)|cost of) (.+?)(?: cost)?$/u', '/^តម្លៃ(?:សៀវភៅ)?\s*(.+?)(?:\s*ប៉ុន្មាន)?$/u'],
+            'stock' => ['/^(?:is|are) (.+?) (?:in stock|available)$/u', '/^(?:do you have|have you got) (.+?) in stock$/u', '/^(.+?)\s*(?:មានក្នុងស្តុកទេ|មានលក់ទេ|នៅមានទេ)$/u'],
+        ];
+        foreach ($patterns as $fact => $regexes) {
+            foreach ($regexes as $regex) {
+                if (! preg_match($regex, $normalized, $match)) {
+                    continue;
+                }
+                $title = trim(preg_replace('/^(?:the book|book|សៀវភៅ)\s+/u', '', trim($match[1])));
+                if (mb_strlen($title) < 2) {
+                    return null;
+                }
+                $book = $this->search(['q' => $title, 'per_page' => 1])['data'][0] ?? null;
+                if ($book === null) {
+                    return null;
+                }
+                $name = (string) $book['title'];
+                $text = match ($fact) {
+                    'author' => ($book['authors'] ?? []) === []
+                        ? __('assistant.fact_no_author', ['title' => $name])
+                        : __('assistant.fact_author', ['title' => $name, 'authors' => implode(', ', array_column($book['authors'], 'name'))]),
+                    'price' => __('assistant.fact_price', ['title' => $name, 'price' => $book['price_from_usd']]),
+                    'stock' => __(! empty($book['in_stock']) ? 'assistant.fact_in_stock' : 'assistant.fact_out_of_stock', ['title' => $name]),
+                };
+
+                return $this->result('book', $text, '/books/'.$book['id'], [$book]);
+            }
+        }
+
+        return null;
     }
 
     /** "books by Jane Austen", "Austen's books", "ស្នាដៃ ...": that author's books. */

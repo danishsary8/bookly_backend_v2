@@ -103,7 +103,7 @@ components:
       type: object
       required: [intent, text, link, books, handoff, context, suggestions, notice]
       properties:
-        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), order, faq, delivery, unknown' }
+        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), book (one fact about one book: author, price or stock; link /books/{id}), order, faq, delivery, unknown' }
         text: { type: string }
         link: { type: string, nullable: true }
         books: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BookCard' } }
@@ -124,9 +124,10 @@ components:
             language: { type: string, enum: [Khmer, English] }
             format: { type: string, enum: [paperback, hardcover, audiobook] }
             has_ebook: { type: integer, enum: [1] }
-            sort: { type: string, enum: [best_selling, newest] }
+            sort: { type: string, enum: [best_selling, newest, price_asc, rating] }
             level: { type: string, pattern: '^[ABC][12]$' }
             school_grade: { type: integer, minimum: 1, maximum: 12 }
+            age: { type: integer, minimum: 0, maximum: 18 }
     SearchSuggestions:
       type: object
       required: [query, books, authors, categories, series, did_you_mean, trending]
