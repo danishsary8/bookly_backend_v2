@@ -6,11 +6,107 @@ use App\Models\Category;
 
 class BookQueryParser
 {
+    private const KHMER_DIGITS = ['០' => '0', '១' => '1', '២' => '2', '៣' => '3', '៤' => '4', '៥' => '5', '៦' => '6', '៧' => '7', '៨' => '8', '៩' => '9'];
+
+    /** Filters the helper keeps between messages, in this order (see sanitize). */
+    private const CONTEXT_KEYS = ['q', 'category_id', 'author_id', 'max_price', 'language', 'format', 'has_ebook', 'sort', 'level', 'school_grade'];
+
+    /** Words that only refine the last search ("cheaper ones", "in Khmer please"); anything else is a new question. */
+    private const REFINEMENTS = [
+        'price' => '/(?:under|below|less than|ក្រោម)\s*\$?\s*\d+(?:\.\d{1,2})?\s*\$?/u',
+        'cheaper' => '/\b(?:cheaper|cheap|less expensive|lower price|lower priced)\b|ថោកជាង|ថោក/u',
+        'language' => '/\b(?:khmer|english)\b|ភាសាខ្មែរ|ខ្មែរ|ភាសាអង់គ្លេស|អង់គ្លេស/u',
+        'format' => '/\b(?:e ?books?|paperbacks?|hardcovers?|audiobooks?)\b|សៀវភៅអេឡិចត្រូនិក/u',
+        'sort' => '/\b(?:newest|latest|new ones|new arrivals?|best ?sellers?|best selling|popular)\b|សៀវភៅថ្មី|លក់ដាច់|ពេញនិយម|ថ្មី/u',
+    ];
+
+    private const FILLER = '/\b(?:only|ones?|those|these|them|please|some|any|books?|me|show|give|and|also|what|how|about|with|in|the|a|an|just|instead|more|even|now|ok|okay|one|i|want|need|but)\b|សូម|ចុះ|វិញ|សៀវភៅ|តែ|ខ្លះ|\$/u';
+
+    /**
+     * The last search's filters changed by a follow-up such as "cheaper ones", "in Khmer" or "ebooks only", or null
+     * when the question is something else. "Cheaper" without a price means 70% of the last price limit, or under $10.
+     *
+     * @param  array<string, mixed>  $previous
+     * @return array<string, mixed>|null
+     */
+    public function parseRefinement(string $question, array $previous): ?array
+    {
+        $previous = self::sanitize($previous);
+        if ($previous === []) {
+            return null;
+        }
+        $text = strtr(app(QuestionText::class)->normalize($question), self::KHMER_DIGITS);
+        $rest = $text;
+        $hits = [];
+        foreach (self::REFINEMENTS as $kind => $pattern) {
+            if (preg_match($pattern, $rest)) {
+                $hits[$kind] = true;
+                $rest = preg_replace($pattern, ' ', $rest);
+            }
+        }
+        if ($hits === [] || trim(preg_replace(self::FILLER, ' ', $rest)) !== '') {
+            return null;
+        }
+
+        $parsed = $this->parse($question);
+        unset($parsed['per_page'], $parsed['q']);
+        if (isset($parsed['has_ebook'])) {
+            unset($previous['format']);
+        }
+        if (isset($parsed['format'])) {
+            unset($previous['has_ebook']);
+        }
+        $merged = array_merge($previous, $parsed);
+        if (isset($hits['cheaper']) && ! isset($parsed['max_price'])) {
+            $merged['max_price'] = isset($previous['max_price'])
+                ? number_format(floor((float) $previous['max_price'] * 70) / 100, 2, '.', '')
+                : '10.00';
+        }
+
+        return self::sanitize($merged);
+    }
+
+    /**
+     * Keep only filters the catalogue understands, with safe values: the client sends these back with its next
+     * question, so they are never trusted as they come.
+     *
+     * @return array<string, mixed>
+     */
+    public static function sanitize(mixed $filters): array
+    {
+        if (! is_array($filters)) {
+            return [];
+        }
+        $clean = [];
+        foreach (self::CONTEXT_KEYS as $key) {
+            $value = $filters[$key] ?? null;
+            if ($value === null || is_array($value) || is_object($value)) {
+                continue;
+            }
+            $value = match ($key) {
+                'q' => is_string($value) && trim($value) !== '' ? mb_substr(trim($value), 0, 200) : null,
+                'category_id', 'author_id' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null,
+                'max_price' => is_numeric($value) && is_finite((float) $value) ? number_format(min(100000, max(0, (float) $value)), 2, '.', '') : null,
+                'language' => in_array($value, ['Khmer', 'English'], true) ? $value : null,
+                'format' => in_array($value, ['paperback', 'hardcover', 'audiobook'], true) ? $value : null,
+                'has_ebook' => in_array($value, [true, 1, '1'], true) ? 1 : null,
+                'sort' => in_array($value, ['best_selling', 'newest'], true) ? $value : null,
+                'level' => is_string($value) && preg_match('/^[ABC][12]$/', $value) ? $value : null,
+                'school_grade' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 12]]) ?: null,
+            };
+            if ($value !== null) {
+                $clean[$key] = $value;
+            }
+        }
+
+        return $clean;
+    }
+
     /** Parse only filters supported by the existing catalogue endpoint. */
     public function parse(string $question): array
     {
         $text = app(QuestionText::class)->normalize($question);
-        $text = strtr($text, ['០' => '0', '១' => '1', '២' => '2', '៣' => '3', '៤' => '4', '៥' => '5', '៦' => '6', '៧' => '7', '៨' => '8', '៩' => '9']);
+        $text = strtr($text, self::KHMER_DIGITS);
         $filters = ['per_page' => 5];
         if (preg_match('/(?:under|below|less than|ក្រោម)\s*\$?\s*(\d+(?:\.\d{1,2})?)/u', $text, $match)) {
             [$whole, $fraction] = array_pad(explode('.', $match[1], 2), 2, '');

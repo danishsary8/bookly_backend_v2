@@ -101,13 +101,32 @@ components:
   schemas:
     AssistantResponse:
       type: object
-      required: [intent, text, link, books, handoff]
+      required: [intent, text, link, books, handoff, context, suggestions, notice]
       properties:
-        intent: { type: string }
+        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), order, faq, delivery, unknown' }
         text: { type: string }
         link: { type: string, nullable: true }
         books: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BookCard' } }
         handoff: { type: boolean }
+        context: { allOf: [{ $ref: '#/components/schemas/AssistantContext' }], nullable: true, description: 'Book filters used (books and author answers); send back with the next question.' }
+        suggestions: { type: array, maxItems: 4, items: { type: string }, description: 'Follow-up questions in the request language; each one can be sent as a question.' }
+        notice: { type: string, nullable: true, description: 'Why the books differ from what was asked (similar spelling, or text dropped and filters kept).' }
+    AssistantContext:
+      type: object
+      properties:
+        filters:
+          type: object
+          properties:
+            q: { type: string, maxLength: 200 }
+            category_id: { type: integer }
+            author_id: { type: integer }
+            max_price: { type: string, description: 'Dollars, 2 decimals, 0-100000' }
+            language: { type: string, enum: [Khmer, English] }
+            format: { type: string, enum: [paperback, hardcover, audiobook] }
+            has_ebook: { type: integer, enum: [1] }
+            sort: { type: string, enum: [best_selling, newest] }
+            level: { type: string, pattern: '^[ABC][12]$' }
+            school_grade: { type: integer, minimum: 1, maximum: 12 }
     SearchSuggestions:
       type: object
       required: [query, books, authors, categories, series, did_you_mean, trending]
@@ -1098,7 +1117,8 @@ paths:
       tags: [Public]
       security: []
       summary: Ask the local automatic assistant (optional customer token for own orders)
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 300 } } } } } }
+      description: 'Send back the previous answer''s `context` so follow-ups ("cheaper ones", "in Khmer", "ebooks only") refine the last book search. The context is untrusted: unknown keys and bad values are dropped; a non-object is ignored.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 300 }, context: { $ref: '#/components/schemas/AssistantContext' } } } } } }
       responses:
         '200': { description: Answer, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AssistantResponse' } } } } } }
         '422': { $ref: '#/components/responses/Validation' }

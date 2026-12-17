@@ -3,10 +3,15 @@
 namespace App\Services\Assistant;
 
 use App\Http\Controllers\Api\V1\Catalog\BookController;
+use App\Http\Resources\BookResource;
 use App\Models\AssistantFaq;
+use App\Models\Author;
+use App\Models\Book;
 use App\Models\Customer;
 use App\Models\Order;
+use App\Services\Catalog\RecommendationService;
 use App\Services\Orders\DeliveryArea;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -14,13 +19,22 @@ class RulesEngine implements AssistantEngine
 {
     public function __construct(private readonly QuestionText $text, private readonly BookQueryParser $parser) {}
 
-    public function answer(string $question, ?Customer $customer): array
+    /** Chips offered after answers that are not a book list (each one is a question this engine understands). */
+    private const STARTER_CHIPS = ['best_sellers', 'new_arrivals', 'delivery', 'track_order'];
+
+    public function answer(string $question, ?Customer $customer, array $context = []): array
     {
         $normalized = $this->text->normalize($question);
+        if (($refined = $this->parser->parseRefinement($question, (array) ($context['filters'] ?? []))) !== null) {
+            return $this->books($refined);
+        }
         if (! $this->matches($normalized, ['cancel', 'return', 'rate', 'បោះបង់', 'ត្រឡប់', 'វាយតម្លៃ'])
             && ($this->matches($normalized, ['order status', 'my order', 'where is my order', 'track order', 'ការបញ្ជាទិញ', 'តាមដាន'])
                 || ($this->matches($normalized, ['order']) && $this->matches($normalized, ['status', 'where', 'track'])))) {
             return $this->order($question, $customer);
+        }
+        if (($answer = $this->byAuthor($normalized)) !== null || ($answer = $this->similarTo($normalized)) !== null) {
+            return $answer;
         }
         foreach (AssistantFaq::where('is_active', true)->cursor() as $faq) {
             foreach ([$faq->question_en, $faq->question_km, ...($faq->keywords ?? [])] as $keyword) {
@@ -35,7 +49,7 @@ class RulesEngine implements AssistantEngine
         if (($this->matches($normalized, ['search', 'find', 'manga', 'comics', 'grade', 'english file', 'under', 'below', 'best seller', 'best sellers', 'bestseller', 'bestsellers', 'popular', 'new arrival', 'new arrivals', 'recommend', 'ស្វែងរក', 'ថ្នាក់ទី', 'ក្រោម', 'លក់ដាច់', 'ពេញនិយម', 'ណែនាំ'])
                 || preg_match('/\b[abc][12]\b/u', $normalized))
             && ! $this->matches($normalized, ['read ebook', 'ebook help', 'download', 'device', 'អានសៀវភៅ', 'ឧបករណ៍'])) {
-            return $this->books($this->text->redact($question));
+            return $this->booksFor($this->text->redact($question));
         }
         if ($this->matches($normalized, ['deliver', 'delivery', 'shipping', 'ដឹកជញ្ជូន'])) {
             $answer = __('assistant.delivery', ['phnom' => DeliveryArea::fee(DeliveryArea::PHNOM_PENH), 'provinces' => DeliveryArea::fee(DeliveryArea::PROVINCES)]);
@@ -67,7 +81,7 @@ class RulesEngine implements AssistantEngine
             }
         }
         if ($this->matches($normalized, ['book', 'books', 'សៀវភៅ'])) {
-            return $this->books($this->text->redact($question));
+            return $this->booksFor($this->text->redact($question));
         }
         $redacted = $this->text->redact($question);
         if ($redacted !== '') {
@@ -97,15 +111,111 @@ class RulesEngine implements AssistantEngine
         return $this->result('order', __('assistant.order_status', ['number' => $order->order_number, 'status' => __('assistant.statuses.'.$order->status->value)]), '/account/orders/'.$order->id);
     }
 
-    private function books(string $question): array
+    private function booksFor(string $question): array
     {
         if (preg_match('/(?:under|below|less than|ក្រោម)\s*\$?\s*0(?:\.0{1,2})?(?![\d.])/iu', $question)) {
-            return $this->result('books', __('assistant.books'), '/books');
+            return $this->result('books', __('assistant.books'), '/books', suggestions: $this->refinementChips([]));
         }
-        $query = Request::create('/api/v1/books', 'GET', $this->parser->parse($question));
-        $data = app(BookController::class)->index($query)->response($query)->getData(true);
 
-        return $this->result('books', __('assistant.books'), '/books', $data['data']);
+        return $this->books($this->parser->parse($question));
+    }
+
+    /**
+     * Search the catalogue with the filters. Nothing found for the text: the catalogue already retries with typo
+     * tolerance (then the answer says so); still nothing: drop the text, keep the other filters, and say so.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    private function books(array $filters, string $intent = 'books', ?string $text = null, string $link = '/books'): array
+    {
+        $requested = BookQueryParser::sanitize($filters);
+        $data = $this->search($requested);
+        $notice = ! empty($data['search']['typo_tolerant']) ? __('assistant.notice_typo') : null;
+        if ($data['data'] === [] && isset($requested['q'])) {
+            $broader = $requested;
+            unset($broader['q']);
+            $data = $this->search($broader !== [] ? $broader : ['sort' => 'best_selling']);
+            $notice = $data['data'] !== [] ? __('assistant.notice_broadened') : null;
+        }
+
+        return $this->result($intent, $text ?? __('assistant.books'), $link, $data['data'], context: ['filters' => $requested], suggestions: $this->refinementChips($requested), notice: $notice);
+    }
+
+    /** @param  array<string, mixed>  $filters */
+    private function search(array $filters): array
+    {
+        $query = Request::create('/api/v1/books', 'GET', $filters + ['per_page' => 5]);
+
+        return app(BookController::class)->index($query)->response($query)->getData(true);
+    }
+
+    /** "books by Jane Austen", "Austen's books", "ស្នាដៃ ...": that author's books. */
+    private function byAuthor(string $normalized): ?array
+    {
+        if (! preg_match('/^(?:(?:show|find|any|list|search)\s+)?(?:me\s+)?(?:all\s+)?(?:books?|novels?|works?)\s+(?:written\s+)?(?:by|from)\s+(.{2,80})$/u', $normalized, $m)
+            && ! preg_match('/^(.{2,80}?)\s+s\s+(?:books?|novels?)$/u', $normalized, $m)
+            && ! preg_match('/(?:ស្នាដៃ|សៀវភៅរបស់|សៀវភៅដោយ|និពន្ធដោយ)\s*(.{2,80})$/u', $normalized, $m)) {
+            return null;
+        }
+        $name = trim($m[1]);
+        $author = Author::query()
+            ->whereRaw("replace(authors.name, chr(8203), '') ILIKE ?", ['%'.addcslashes($name, '%_\\').'%'])
+            ->whereHas('books', fn (Builder $b) => $b->visible())
+            ->withCount(['books as visible_books' => fn (Builder $b) => $b->visible()])
+            ->orderByDesc('visible_books')
+            ->first();
+
+        return $author
+            ? $this->books(['author_id' => $author->id], 'author', __('assistant.author', ['name' => $author->name]), '/authors/'.$author->id)
+            : null;
+    }
+
+    /** "books like The Hobbit", "similar to ...", "ដូច ...": the book's related books (series, also bought, author...). */
+    private function similarTo(string $normalized): ?array
+    {
+        if (! preg_match('/(?:^|\s)(?:books?|novels?|something|anything|reads?|stories|more)\s+(?:like|similar to)\s+(.{2,120})$/u', $normalized, $m)
+            && ! preg_match('/^(?:similar to|like)\s+(.{2,120})$/u', $normalized, $m)
+            && ! preg_match('/(?:ដូច(?:ជា)?|ស្រដៀង(?:នឹង)?)\s*(.{2,120})$/u', $normalized, $m)) {
+            return null;
+        }
+        $title = trim($m[1]);
+        $book = Book::query()->visible()->search($title)->orderByRelevance($title)->first();
+        if (! $book && ($words = Book::typoSearchWords($title)) !== []) {
+            $book = Book::query()->visible()->typoSearch($words)->orderByTypoSimilarity($words)->first();
+        }
+        if (! $book) {
+            return null;
+        }
+        $ids = app(RecommendationService::class)->getRecommendedIdsForBook($book, 5);
+        $cards = Book::query()->forCards()->whereIn('books.id', $ids)->get()->keyBy('id');
+        $books = BookResource::collection(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values())->resolve(request());
+
+        return $this->result('similar', __('assistant.similar', ['title' => $book->title]), '/books/'.$book->id, $books);
+    }
+
+    /**
+     * Follow-ups for a book list that the refinement parser understands, skipping filters already in use.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return list<string>
+     */
+    private function refinementChips(array $filters): array
+    {
+        $chips = [];
+        if (! isset($filters['max_price'])) {
+            $chips[] = 'under_10';
+        }
+        if (! isset($filters['language'])) {
+            $chips[] = 'in_khmer';
+        }
+        if (! isset($filters['has_ebook']) && ! isset($filters['format'])) {
+            $chips[] = 'ebooks_only';
+        }
+        if (($filters['sort'] ?? null) !== 'best_selling') {
+            $chips[] = 'best_sellers';
+        }
+
+        return array_map(fn ($chip) => __('assistant.chips.'.$chip), array_slice($chips, 0, 4));
     }
 
     private function matches(string $text, array $words): bool
@@ -123,8 +233,14 @@ class RulesEngine implements AssistantEngine
         return false;
     }
 
-    private function result(string $intent, string $text, ?string $link = null, array $books = [], bool $handoff = false): array
+    /** @param  list<string>|null  $suggestions  null = the starter chips (minus the one for this intent) */
+    private function result(string $intent, string $text, ?string $link = null, array $books = [], bool $handoff = false, ?array $context = null, ?array $suggestions = null, ?string $notice = null): array
     {
-        return compact('intent', 'text', 'link', 'books', 'handoff');
+        $suggestions ??= array_values(array_map(
+            fn ($chip) => __('assistant.chips.'.$chip),
+            array_filter(self::STARTER_CHIPS, fn ($chip) => ! in_array($intent, [$chip, $chip === 'track_order' ? 'order' : $chip], true)),
+        ));
+
+        return compact('intent', 'text', 'link', 'books', 'handoff', 'context', 'suggestions', 'notice');
     }
 }
