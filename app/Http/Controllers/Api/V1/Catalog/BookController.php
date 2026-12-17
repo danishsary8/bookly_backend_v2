@@ -12,6 +12,7 @@ use App\Models\BookVariant;
 use App\Models\Category;
 use App\Services\AI\SemanticSearchService;
 use App\Services\Catalog\RecommendationService;
+use App\Services\Catalog\SearchLog;
 use App\Services\Offers\OfferService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -176,6 +177,12 @@ class BookController extends Controller
                     ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => $request->query()]
                 );
             }
+        }
+
+        // Count real searches (page 1 of a routed request) for trending and staff insights; the helper bot's internal
+        // calls have no route and the header box uses /search/suggest, so half-typed words are not counted.
+        if ($term !== '' && $request->route() !== null && (int) $request->input('page', 1) === 1) {
+            app(SearchLog::class)->record($term, $books->total(), $request->ip());
         }
 
         $collection = BookResource::collection($books);
