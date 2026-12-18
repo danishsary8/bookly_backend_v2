@@ -48,6 +48,7 @@ class ProfileController extends Controller
         $customer = $request->user();
         $customer->update([
             'telegram_chat_id' => null,
+            'telegram_shop_chat_id' => null,
             'telegram_order_updates' => false,
         ]);
 

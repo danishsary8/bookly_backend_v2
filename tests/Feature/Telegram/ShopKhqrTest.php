@@ -29,7 +29,7 @@ class ShopKhqrTest extends TelegramShopTestCase
         Notification::fake();
         ExchangeRate::factory()->create();
         config(['payments.khqr.enabled' => true, 'payments.khqr.mode' => 'test']);
-        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en']);
+        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en']);
         $this->home = CustomerAddress::factory()->for($this->customer)->create(['city' => 'Phnom Penh']);
         $variant = BookVariant::factory()->for(Book::factory()->create(['status' => 'live', 'title' => 'Dune']))
             ->create(['is_active' => true, 'format' => 'paperback', 'price_usd' => 12.5, 'stock_quantity' => 5]);
@@ -46,9 +46,20 @@ class ShopKhqrTest extends TelegramShopTestCase
         return collect($upload->data())->mapWithKeys(fn ($part) => [$part['name'] => (string) $part['contents']])->all();
     }
 
+    /** Taps the address, then returns the Pay button the totals message offers for $method. */
+    private function payButton(string $method): string
+    {
+        $this->tap('addr:'.$this->home->id);
+        $data = $this->buttons($this->sent('sendMessage')->last()['reply_markup'])->pluck('callback_data')
+            ->first(fn ($d) => is_string($d) && str_starts_with($d, 'pay:'.$method.':'));
+        $this->assertNotNull($data, 'no '.$method.' button');
+
+        return $data;
+    }
+
     public function test_khqr_order_sends_a_qr_photo(): void
     {
-        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $this->tap($this->payButton('khqr'), messageId: 600)->assertNoContent();
 
         $order = Order::sole();
         $this->assertSame('khqr', $order->payment_method->value);
@@ -66,7 +77,7 @@ class ShopKhqrTest extends TelegramShopTestCase
 
     public function test_ive_paid_confirms_a_paid_order(): void
     {
-        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $this->tap($this->payButton('khqr'), messageId: 600)->assertNoContent();
         $order = Order::sole();
         app(KhqrPaymentService::class)->simulate($order);
 
@@ -77,7 +88,7 @@ class ShopKhqrTest extends TelegramShopTestCase
 
     public function test_ive_paid_before_paying_says_not_yet(): void
     {
-        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $this->tap($this->payButton('khqr'), messageId: 600)->assertNoContent();
         $order = Order::sole();
 
         $this->tap('paid:'.$order->id)->assertNoContent();
@@ -89,7 +100,7 @@ class ShopKhqrTest extends TelegramShopTestCase
 
     public function test_time_running_out_says_the_order_was_cancelled(): void
     {
-        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $this->tap($this->payButton('khqr'), messageId: 600)->assertNoContent();
         $order = Order::sole();
         $this->travel((int) config('payments.khqr.pay_minutes') + 1)->minutes();
 
@@ -111,7 +122,7 @@ class ShopKhqrTest extends TelegramShopTestCase
 
     public function test_my_orders_can_send_the_qr_again(): void
     {
-        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $this->tap($this->payButton('khqr'), messageId: 600)->assertNoContent();
         $order = Order::sole();
         $firstQr = $this->lastUpload()['photo'];
 

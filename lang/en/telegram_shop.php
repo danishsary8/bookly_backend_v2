@@ -65,6 +65,7 @@ return [
     'orders_title' => '📦 Your latest orders',
     'order_line' => '#:number · :date · :status · $:total',
     'no_orders' => 'You have no orders yet. Search for a book to place your first one.',
+    'cart_changed_since' => 'Your cart or its price changed since this message. Here are the new totals.',
     'menu' => [
         'search' => '🔍 Search books',
         'best_sellers' => '⭐ Best sellers',

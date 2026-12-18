@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Notifications\AccountSecurityNotice;
 use App\Support\PhoneNumber;
 use App\Support\SafeNotifier;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Connects a chat to a Bookly account so it can use the cart, checkout and orders. The shopper taps "Share my phone
@@ -62,7 +63,11 @@ class ConnectAccount
             return;
         }
 
-        $customer->update(['telegram_chat_id' => $chat->id]);
+        // One account shops per chat: connecting another one moves the link (the unique index enforces it).
+        DB::transaction(function () use ($customer, $chat) {
+            Customer::where('telegram_shop_chat_id', $chat->id)->whereKeyNot($customer->id)->update(['telegram_shop_chat_id' => null]);
+            $customer->update(['telegram_chat_id' => $chat->id, 'telegram_shop_chat_id' => $chat->id]);
+        });
         $chat->put('connect', false);
         $chat->forgetCustomer();
         SafeNotifier::toCustomer($customer, new AccountSecurityNotice(

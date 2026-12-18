@@ -28,11 +28,11 @@ class ShopChat
         return new self($chatId, $languageCode, app(TelegramBot::class));
     }
 
-    /** The active customer whose account is linked to this chat, if any. */
+    /** The active customer who connected this chat in the shop (shared their verified number), if any. */
     public function customer(): ?Customer
     {
         if (! $this->customerLoaded) {
-            $this->customer = Customer::where('telegram_chat_id', $this->id)->where('is_active', true)->first();
+            $this->customer = Customer::where('telegram_shop_chat_id', $this->id)->where('is_active', true)->first();
             $this->customerLoaded = true;
         }
 

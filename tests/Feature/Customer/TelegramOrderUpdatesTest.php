@@ -216,6 +216,15 @@ class TelegramOrderUpdatesTest extends TestCase
         $this->assertSame(OrderStatus::Processing, $updated->fresh()->status);
     }
 
+    public function test_disconnecting_telegram_also_stops_shopping_in_the_bot(): void
+    {
+        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT]);
+
+        $this->withToken($this->customerToken($customer))->deleteJson('/api/v1/me/telegram')->assertOk();
+
+        $this->assertNull($customer->fresh()->telegram_shop_chat_id);
+    }
+
     public function test_order_placed_message_names_khqr_for_khqr_orders(): void
     {
         $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_order_updates' => true, 'locale' => 'en']);

@@ -35,7 +35,7 @@ class ShopMenuTest extends TelegramShopTestCase
 
     public function test_a_linked_customers_saved_language_wins(): void
     {
-        Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'km']);
+        Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'km']);
 
         $this->message('/start', from: ['language_code' => 'en'])->assertNoContent();
 

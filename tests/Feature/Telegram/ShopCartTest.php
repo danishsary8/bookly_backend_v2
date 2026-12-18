@@ -16,7 +16,7 @@ class ShopCartTest extends TelegramShopTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en']);
+        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en']);
     }
 
     private function variant(string $title, string $format = 'paperback', float $price = 10, int $stock = 5): BookVariant

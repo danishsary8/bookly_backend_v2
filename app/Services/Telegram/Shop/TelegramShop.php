@@ -85,6 +85,11 @@ class TelegramShop
 
             return;
         }
+        if (preg_match('#^/connect(?:@\w+)?$#', $text) === 1) {
+            $this->connect->ask($chat); // connect (or switch to) another Bookly account
+
+            return;
+        }
         match ($this->menuButton($chat, $text)) {
             'search' => $chat->send($chat->t('search_prompt')),
             'ask' => $chat->send($chat->t('ask_prompt')),
@@ -211,13 +216,13 @@ class TelegramShop
 
     private function pay(ShopChat $chat, Customer $customer, string $arg, int $messageId): void
     {
-        [$method, $address] = array_pad(explode(':', $arg, 2), 2, '');
+        [$method, $address, $cents] = array_pad(explode(':', $arg, 3), 3, '');
         $method = PaymentMethod::tryFrom($method);
         $allowed = $method === PaymentMethod::Cod || ($method === PaymentMethod::Khqr && config('payments.khqr.enabled'));
         if (! $allowed || ! ctype_digit($address) || $messageId <= 0) {
             return;
         }
-        $this->checkout->pay($chat, $customer, $method, (int) $address, $messageId);
+        $this->checkout->pay($chat, $customer, $method, (int) $address, $messageId, ctype_digit($cents) ? (int) $cents : null);
     }
 
     private function cart(ShopChat $chat): void

@@ -23,7 +23,7 @@ class ShopCheckoutTest extends TelegramShopTestCase
         parent::setUp();
         Notification::fake();
         config(['shop.shipping_fees' => ['phnom_penh' => '1.50', 'provinces' => '3.00'], 'payments.khqr.enabled' => true]);
-        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en', 'telegram_order_updates' => false]);
+        $this->customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en', 'telegram_order_updates' => false]);
         $this->home = CustomerAddress::factory()->for($this->customer)->create(['label' => 'Home', 'city' => 'Phnom Penh', 'is_default' => true]);
     }
 
@@ -39,6 +39,17 @@ class ShopCheckoutTest extends TelegramShopTestCase
     private function callbacks(array $message): array
     {
         return $this->buttons($message['reply_markup'] ?? null)->pluck('callback_data')->filter()->values()->all();
+    }
+
+    /** Taps the address, then returns the Pay button the totals message offers for $method. */
+    private function payButton(string $method): string
+    {
+        $this->tap('addr:'.$this->home->id);
+        $data = $this->buttons($this->sent('sendMessage')->last()['reply_markup'])->pluck('callback_data')
+            ->first(fn ($d) => is_string($d) && str_starts_with($d, 'pay:'.$method.':'));
+        $this->assertNotNull($data, 'no '.$method.' button');
+
+        return $data;
     }
 
     public function test_checkout_lists_saved_addresses(): void
@@ -77,14 +88,14 @@ class ShopCheckoutTest extends TelegramShopTestCase
         foreach (['Home', '$10.00', '$1.50', '$11.50'] as $part) {
             $this->assertStringContainsString($part, $message['text']);
         }
-        $this->assertSame(['pay:cod:'.$this->home->id, 'pay:khqr:'.$this->home->id], $this->callbacks($message));
+        $this->assertSame(['pay:cod:'.$this->home->id.':1150', 'pay:khqr:'.$this->home->id.':1150'], $this->callbacks($message));
     }
 
     public function test_cash_on_delivery_places_a_telegram_order(): void
     {
         $this->inCart('Dune', price: 10);
 
-        $this->tap('pay:cod:'.$this->home->id, messageId: 555)->assertNoContent();
+        $this->tap($this->payButton('cod'), messageId: 555)->assertNoContent();
 
         $order = Order::where('customer_id', $this->customer->id)->sole();
         $this->assertSame('telegram', $order->source);
@@ -101,8 +112,9 @@ class ShopCheckoutTest extends TelegramShopTestCase
     {
         $this->inCart('Dune');
 
-        $this->tap('pay:cod:'.$this->home->id, messageId: 555)->assertNoContent();
-        $this->tap('pay:cod:'.$this->home->id, messageId: 555)->assertNoContent();
+        $pay = $this->payButton('cod');
+        $this->tap($pay, messageId: 555)->assertNoContent();
+        $this->tap($pay, messageId: 555)->assertNoContent();
 
         $this->assertSame(1, Order::count());
         $order = Order::sole();
@@ -121,7 +133,7 @@ class ShopCheckoutTest extends TelegramShopTestCase
         $this->assertSame(['rmdigital'], $this->callbacks($message));
         $this->assertSame('https://bookly.test/checkout', $this->buttons($message['reply_markup'])->pluck('url')->filter()->first());
 
-        $this->tap('pay:cod:'.$this->home->id)->assertNoContent();
+        $this->tap('pay:cod:'.$this->home->id.':1650')->assertNoContent();
         $this->assertSame(0, Order::count());
 
         $this->tap('rmdigital')->assertNoContent();
@@ -136,7 +148,7 @@ class ShopCheckoutTest extends TelegramShopTestCase
 
         $this->tap('addr:'.$this->home->id)->assertNoContent();
 
-        $this->assertSame(['pay:cod:'.$this->home->id], $this->callbacks($this->sent('sendMessage')->last()));
+        $this->assertSame(['pay:cod:'.$this->home->id.':1150'], $this->callbacks($this->sent('sendMessage')->last()));
     }
 
     public function test_another_customers_address_is_refused(): void
@@ -149,5 +161,20 @@ class ShopCheckoutTest extends TelegramShopTestCase
 
         $this->assertSame(0, Order::count());
         $this->assertSame(__('telegram_shop.address_gone'), $this->sent('sendMessage')->last()['text']);
+    }
+
+    public function test_an_old_pay_button_does_not_place_a_changed_cart(): void
+    {
+        $this->inCart('Dune', price: 10);
+        $this->tap('addr:'.$this->home->id)->assertNoContent();
+        $oldPay = $this->callbacks($this->sent('sendMessage')->last())[0];
+        $this->inCart('Emma', price: 20); // added later, here or on the website
+
+        $this->tap($oldPay, messageId: 777)->assertNoContent();
+
+        $this->assertSame(0, Order::count());
+        $messages = $this->sent('sendMessage')->pluck('text');
+        $this->assertContains(__('telegram_shop.cart_changed_since'), $messages->all());
+        $this->assertStringContainsString('$31.50', $messages->last());
     }
 }

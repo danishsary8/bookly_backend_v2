@@ -11,7 +11,7 @@ class ShopOrdersTest extends TelegramShopTestCase
 {
     public function test_my_orders_lists_the_latest_five(): void
     {
-        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en']);
+        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en']);
         $orders = collect(range(1, 6))->map(fn (int $n) => Order::factory()->for($customer)->create([
             'order_number' => 'ORD-20261218-00'.$n, 'placed_at' => now()->subDays(10 - $n), 'total_amount' => '1'.$n.'.00', 'status' => OrderStatus::Shipped,
         ]));
@@ -39,7 +39,7 @@ class ShopOrdersTest extends TelegramShopTestCase
 
     public function test_no_orders_says_so(): void
     {
-        Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en']);
+        Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en']);
 
         $this->message(__('telegram_shop.menu.orders'))->assertNoContent();
 
@@ -48,7 +48,7 @@ class ShopOrdersTest extends TelegramShopTestCase
 
     public function test_an_unpaid_khqr_order_can_show_its_qr_again(): void
     {
-        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'locale' => 'en']);
+        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT, 'locale' => 'en']);
         $order = Order::factory()->for($customer)->create(['payment_method' => 'khqr', 'status' => OrderStatus::Pending, 'placed_at' => now()]);
 
         $this->message(__('telegram_shop.menu.orders'))->assertNoContent();

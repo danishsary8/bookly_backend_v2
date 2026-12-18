@@ -107,7 +107,7 @@ class ShopConnectTest extends TelegramShopTestCase
         $this->assertSame(__('telegram_shop.deactivated'), $this->sent('sendMessage')->last()['text']);
 
         // Linked earlier, deactivated since: treated as not linked.
-        $customer->update(['telegram_chat_id' => self::CHAT]);
+        $customer->update(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT]);
         $this->message(__('telegram_shop.menu.cart'));
         $this->assertSame(__('telegram_shop.connect_prompt'), $this->sent('sendMessage')->last()['text']);
     }
@@ -129,5 +129,32 @@ class ShopConnectTest extends TelegramShopTestCase
 
         $this->shareContact()->assertOk()->assertJsonPath('text', fn (string $t) => str_contains($t, 'signed in'));
         $this->assertSame(self::CHAT, (int) $customer->fresh()->telegram_chat_id);
+    }
+
+    public function test_a_chat_linked_only_for_order_updates_must_share_its_number_to_shop(): void
+    {
+        // The website's "order updates" link sets telegram_chat_id without proving the phone number.
+        Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_order_updates' => true]);
+
+        $this->message(__('telegram_shop.menu.cart'))->assertNoContent();
+        $this->message(__('telegram_shop.menu.orders'))->assertNoContent();
+
+        $this->assertSame([__('telegram_shop.connect_prompt'), __('telegram_shop.connect_prompt')], $this->sent('sendMessage')->pluck('text')->all());
+    }
+
+    public function test_connecting_takes_the_shop_link_from_another_account_on_this_chat(): void
+    {
+        $other = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_shop_chat_id' => self::CHAT]);
+        $mine = $this->verified();
+        $variant = $this->paperback();
+
+        $this->tap('add:'.$variant->id); // shops as $other until this chat connects another account
+        $this->message('/connect');
+        $this->shareContact()->assertNoContent();
+        $this->tap('add:'.$variant->id)->assertNoContent();
+
+        $this->assertNull($other->fresh()->telegram_shop_chat_id);
+        $this->assertSame(self::CHAT, (int) $mine->fresh()->telegram_shop_chat_id);
+        $this->assertSame(1, CartItem::whereHas('cart', fn ($q) => $q->where('customer_id', $mine->id))->count());
     }
 }

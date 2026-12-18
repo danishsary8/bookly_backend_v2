@@ -77,10 +77,10 @@ class Checkout
 
         $buttons = [];
         if ($quote['cod_allowed']) {
-            $buttons[] = [['text' => $chat->t('pay_cod'), 'callback_data' => 'pay:cod:'.$address->id]];
+            $buttons[] = [['text' => $chat->t('pay_cod'), 'callback_data' => 'pay:cod:'.$address->id.':'.$this->due($customer, $address->id, PaymentMethod::Cod)]];
         }
         if ($khqr) {
-            $buttons[] = [['text' => $chat->t('pay_khqr'), 'callback_data' => 'pay:khqr:'.$address->id]];
+            $buttons[] = [['text' => $chat->t('pay_khqr'), 'callback_data' => 'pay:khqr:'.$address->id.':'.$this->due($customer, $address->id, PaymentMethod::Khqr)]];
         }
         $buttons[] = [['text' => $chat->t('checkout_on_website'), 'url' => $this->url('/checkout')]];
         $chat->send(implode("\n", $lines), ['inline_keyboard' => $buttons]);
@@ -92,7 +92,7 @@ class Checkout
      *
      * @return ?Order the order placed by this tap, null when nothing new was placed
      */
-    public function pay(ShopChat $chat, Customer $customer, PaymentMethod $method, int $addressId, int $messageId): ?Order
+    public function pay(ShopChat $chat, Customer $customer, PaymentMethod $method, int $addressId, int $messageId, ?int $shownCents): ?Order
     {
         $key = 'tg-'.$chat->id.'-'.$messageId;
         $placed = Order::where('customer_id', $customer->id)->where('idempotency_key', $key)->first();
@@ -102,6 +102,14 @@ class Checkout
             return null;
         }
         if ($this->ownAddress($chat, $customer, $addressId) === null || ! $this->cartIsReady($chat, $customer)) {
+            return null;
+        }
+        // The button carries the total it was shown with: an old totals message (the cart, an offer or the delivery
+        // fee changed since) shows the new totals instead of placing an order the shopper never saw priced.
+        if ($shownCents !== $this->due($customer, $addressId, $method)) {
+            $chat->send($chat->t('cart_changed_since'));
+            $this->address($chat, $customer, $addressId);
+
             return null;
         }
 
@@ -177,6 +185,12 @@ class Checkout
         }
 
         return $this->paid($chat, $customer, $orderId);
+    }
+
+    /** What this way of paying costs for the cart today (KHQR can be cheaper). */
+    private function due(Customer $customer, int $addressId, PaymentMethod $method): int
+    {
+        return (int) $this->checkout->quote($customer, null, $addressId, paymentMethod: $method)['total_cents'];
     }
 
     private function minutesLeft(Order $order): int
