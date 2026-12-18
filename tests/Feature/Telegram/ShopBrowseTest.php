@@ -124,6 +124,16 @@ class ShopBrowseTest extends TelegramShopTestCase
         $this->assertGreaterThan($before, $this->sent('sendMessage')->count());
     }
 
+    public function test_follow_up_buttons_never_offer_ebooks(): void
+    {
+        $this->book('Dune');
+
+        $this->message('dune')->assertNoContent();
+
+        $labels = $this->sent('sendMessage')->flatMap(fn ($m) => isset($m['reply_markup']) ? $this->buttons($m['reply_markup'])->pluck('text') : []);
+        $this->assertNotContains(__('assistant.chips.ebooks_only'), $labels->all());
+    }
+
     public function test_more_like_this_sends_related_books(): void
     {
         $hobbit = $this->book('The Hobbit', author: 'J.R.R. Tolkien');

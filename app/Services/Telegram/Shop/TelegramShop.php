@@ -304,12 +304,19 @@ class TelegramShop
         $chat->send($text, $markup);
         $this->cards->send($chat, $cards);
 
-        $suggestions = array_values(array_slice($answer['suggestions'] ?? [], 0, 4));
+        // The bot sells printed books only, so no "Ebooks only" style follow-ups.
+        $suggestions = array_values(array_slice(array_filter($answer['suggestions'] ?? [], fn (string $s) => ! $this->isDigital($s)), 0, 4));
         $chat->put('suggestions', $suggestions);
         if ($suggestions !== []) {
             $buttons = array_map(fn (string $s, int $i) => ['text' => $s, 'callback_data' => 'ask:'.$i], $suggestions, array_keys($suggestions));
             $chat->send($chat->t('more_options'), ['inline_keyboard' => array_chunk($buttons, 2)]);
         }
+    }
+
+    private function isDigital(string $text): bool
+    {
+        return preg_match(self::DIGITAL_WORDS, $text) === 1
+            || in_array($text, [__('assistant.chips.ebooks_only', [], 'en'), __('assistant.chips.ebooks_only', [], 'km')], true);
     }
 
     /** One inline button opening a page of the Bookly website. */
