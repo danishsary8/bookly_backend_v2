@@ -2,10 +2,14 @@
 
 namespace App\Services\Telegram\Shop;
 
+use App\Models\BookVariant;
 use App\Models\Customer;
 use App\Services\Assistant\RulesEngine;
+use App\Services\Cart\CartService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
@@ -21,7 +25,8 @@ class TelegramShop
     /** Questions about ebooks or audiobooks: those are sold on the website only. */
     private const DIGITAL_WORDS = '/\b(?:e-?books?|audio ?books?|kindle|pdf)\b|សៀវភៅអេឡិចត្រូនិក|សៀវភៅជាសំឡេង/iu';
 
-    public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards, private readonly ConnectAccount $connect) {}
+    public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards, private readonly ConnectAccount $connect,
+        private readonly CartService $carts, private readonly CartView $cartView) {}
 
     /** True when this chat asked to connect an account, so a contact it shares is meant for the shop. */
     public function wantsContact(int $chatId): bool
@@ -101,27 +106,101 @@ class TelegramShop
             $verb === 'like' && $id !== null => $this->browse($chat, 'books like this', ['book_id' => $id]),
             default => null,
         };
-        if ($verb === 'add' && $id !== null) {
-            return $this->add($chat, $id);
+        if ($verb === 'menu' && in_array($arg, ['best_sellers', 'new_arrivals'], true)) {
+            $this->browse($chat, __('assistant.chips.'.$arg, [], $chat->locale()));
+        }
+        if ($verb === 'cart') {
+            $this->cart($chat);
+        }
+        if ($id === null) {
+            return null;
         }
 
-        return null;
+        return match ($verb) {
+            'add' => $this->add($chat, $id),
+            'inc', 'dec', 'rm' => $this->changeLine($chat, $verb, $id, $messageId),
+            default => null,
+        };
     }
 
     /** @return ?string the toast */
     private function add(ShopChat $chat, int $variantId): ?string
     {
-        if ($this->requireCustomer($chat) === null) {
+        if (($customer = $this->requireCustomer($chat)) === null) {
             return null;
         }
+        $variant = BookVariant::with('book')->find($variantId);
+        if ($variant === null || ! in_array($variant->format->value, BookCards::PHYSICAL, true)) {
+            return $chat->t('physical_only');
+        }
+        $problem = $this->inLocale($chat, function () use ($customer, $variantId) {
+            try {
+                $this->carts->add($customer, $variantId, 1);
+            } catch (ValidationException $e) {
+                return collect($e->errors())->flatten()->first();
+            }
 
-        return null;
+            return null;
+        });
+        if ($problem !== null) {
+            return $problem;
+        }
+        $chat->send($chat->t('added', ['title' => $variant->book?->title ?? '']), ['inline_keyboard' => [[
+            ['text' => $chat->t('menu.cart'), 'callback_data' => 'cart'],
+            ['text' => $chat->t('checkout'), 'callback_data' => 'checkout'],
+        ]]]);
+
+        return $chat->t('added_toast');
+    }
+
+    /** +, − or remove on the cart message; the message is redrawn in place. @return ?string the toast */
+    private function changeLine(ShopChat $chat, string $verb, int $itemId, int $messageId): ?string
+    {
+        if (($customer = $this->requireCustomer($chat)) === null) {
+            return null;
+        }
+        $problem = $this->inLocale($chat, function () use ($customer, $verb, $itemId) {
+            try {
+                // Only lines of this customer's own cart are found.
+                $item = $this->carts->cartFor($customer)->items()->findOrFail($itemId);
+                match (true) {
+                    $verb === 'inc' => $this->carts->setQuantity($customer, $itemId, $item->quantity + 1),
+                    $verb === 'dec' && $item->quantity > 1 => $this->carts->setQuantity($customer, $itemId, $item->quantity - 1),
+                    default => $this->carts->remove($customer, $itemId),
+                };
+            } catch (ModelNotFoundException) {
+                return '';
+            } catch (ValidationException $e) {
+                return collect($e->errors())->flatten()->first();
+            }
+
+            return null;
+        });
+        if ($problem === '') {
+            return $chat->t('cart_changed');
+        }
+        $this->inLocale($chat, fn () => $this->cartView->show($chat, $customer, $messageId ?: null));
+
+        return $problem;
     }
 
     private function cart(ShopChat $chat): void
     {
         if (($customer = $this->requireCustomer($chat)) === null) {
             return;
+        }
+        $this->inLocale($chat, fn () => $this->cartView->show($chat, $customer));
+    }
+
+    /** Runs $work with the app in this chat's language (shop services word their messages with __()). */
+    private function inLocale(ShopChat $chat, callable $work): mixed
+    {
+        $previous = App::getLocale();
+        App::setLocale($chat->locale());
+        try {
+            return $work();
+        } finally {
+            App::setLocale($previous);
         }
     }
 
@@ -138,14 +217,7 @@ class TelegramShop
      */
     private function browse(ShopChat $chat, string $question, ?array $context = null): void
     {
-        $locale = $chat->locale();
-        $previous = App::getLocale();
-        App::setLocale($locale);
-        try {
-            $answer = $this->helper->answer($question, $chat->customer(), $context ?? (array) $chat->get('context', []));
-        } finally {
-            App::setLocale($previous);
-        }
+        $answer = $this->inLocale($chat, fn () => $this->helper->answer($question, $chat->customer(), $context ?? (array) $chat->get('context', [])));
         $chat->put('context', $answer['context'] ?? []);
 
         if (($answer['intent'] ?? null) === 'ebook' || preg_match(self::DIGITAL_WORDS, $question) === 1) {
