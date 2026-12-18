@@ -30,7 +30,7 @@ class OrderItem extends Model
     }
 
     /** The book details frozen on the line at checkout, for creating it. */
-    public static function detailsOf(BookVariant $variant): array
+    public static function detailsOf(BookVariant $variant, int $quantity = 1): array
     {
         return [
             'title' => $variant->book?->title,
@@ -39,7 +39,8 @@ class OrderItem extends Model
             'isbn' => $variant->isbn,
             'authors' => $variant->book?->authors->sortBy('id')->pluck('name')->values()->all() ?? [],
             'is_preorder' => $variant->isPreorder(),
-            'is_backorder' => $variant->isBackorder(),
+            'is_backorder' => $variant->allow_backorder && ! $variant->format->isDigital()
+                && ! $variant->isPreorder() && $quantity > $variant->stock_quantity,
             'expected_date' => $variant->isPreorder() ? $variant->release_date : null,
         ];
     }

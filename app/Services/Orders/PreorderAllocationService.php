@@ -120,12 +120,21 @@ class PreorderAllocationService
                 return false;
             }
 
-            // If it's a different variant that is waiting on stock, check if its stock is <= 0 and not allocated
-            if ($v->id !== $justAllocatedVariantId && ($item->is_backorder || $item->is_preorder)) {
-                // If variant stock is below 0, check its own FIFO allocation
-                if ($v->stock_quantity < 0) {
-                    return false;
-                }
+            if ($v->id === $justAllocatedVariantId || $v->stock_quantity >= 0) {
+                continue;
+            }
+
+            // Checkout deducted every reservation. Only demand behind this order
+            // in the FIFO queue can absorb the deficit without blocking it.
+            $laterDemand = Order::where('is_waiting_stock', true)
+                ->whereIn('status', [OrderStatus::Pending, OrderStatus::Paid, OrderStatus::Processing])
+                ->whereRaw('(orders.placed_at, orders.id) > (?, ?)', [$order->placed_at, $order->id])
+                ->join('order_items', 'order_items.order_id', '=', 'orders.id')
+                ->where('order_items.book_variant_id', $v->id)
+                ->sum('order_items.quantity');
+
+            if ($laterDemand + $v->stock_quantity < 0) {
+                return false;
             }
         }
 
@@ -156,7 +165,7 @@ class PreorderAllocationService
             $orders = Order::where('is_waiting_stock', true)
                 ->whereIn('status', [OrderStatus::Pending, OrderStatus::Paid, OrderStatus::Processing])
                 ->whereHas('items', fn ($q) => $q->where('book_variant_id', $variant->id))
-                ->with(['customer'])
+                ->with(['customer', 'items'])
                 ->get();
 
             if ($orders->isEmpty()) {
@@ -170,7 +179,9 @@ class PreorderAllocationService
 
             if ($isRecentlyReleased) {
                 foreach ($orders as $order) {
-                    if ($order->customer) {
+                    if ($order->customer && $order->items->contains(
+                        fn ($item) => $item->book_variant_id === $variant->id && $item->is_preorder
+                    )) {
                         $cacheKey = "preorder-released:{$order->id}:{$variant->id}";
                         if (Cache::add($cacheKey, true, now()->addDays(30))) {
                             SafeNotifier::toCustomer($order->customer, new PreorderReleasedNotification($order, $variant));
