@@ -101,4 +101,12 @@ class ShopMenuTest extends TelegramShopTestCase
 
         $this->assertSame(['message', 'callback_query'], $this->sent('setWebhook')->first()['allowed_updates']);
     }
+
+    public function test_features_name_the_bot(): void
+    {
+        $this->getJson('/api/v1/shop/features')->assertOk()->assertJsonPath('data.telegram_bot', 'BooklyBot');
+
+        config(['services.telegram_bot.token' => '']);
+        $this->getJson('/api/v1/shop/features')->assertOk()->assertJsonPath('data.telegram_bot', null);
+    }
 }

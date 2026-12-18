@@ -1089,9 +1089,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [referrals]
+                    required: [referrals, telegram_bot]
                     properties:
                       referrals: { type: boolean }
+                      telegram_bot: { type: string, nullable: true, example: BooklyBot, description: 'The Bookly bot @username (no @) for t.me links to shop in Telegram; null when the bot is off' }
   /me/referrals:
     get:
       tags: [Customer]

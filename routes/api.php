@@ -94,11 +94,16 @@ use App\Http\Controllers\Api\V1\Staff\StaffSessionController;
 use App\Http\Controllers\Api\V1\Staff\SupportToolsController;
 use App\Http\Controllers\Api\V1\SupportController;
 use App\Http\Controllers\Api\V1\TelegramWebhookController;
+use App\Services\Telegram\TelegramBot;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/ping', fn () => response()->json(['status' => 'ok', 'version' => 'v1']));
 Route::get('/health', HealthController::class);
-Route::get('/shop/features', fn () => response()->json(['data' => ['referrals' => (bool) config('shop.referrals_enabled')]]));
+Route::get('/shop/features', fn () => response()->json(['data' => [
+    'referrals' => (bool) config('shop.referrals_enabled'),
+    // The Bookly bot's @username (for "Shop on Telegram" links), or null when the bot is off or Telegram is unreachable.
+    'telegram_bot' => rescue(fn () => TelegramBot::enabled() ? app(TelegramBot::class)->username() : null, null, false),
+]]));
 Route::get('/me/referrals', [ReferralController::class, 'show'])->middleware(['shop.feature:referrals', 'auth:sanctum', 'abilities:customer', 'verified.customer', 'not.demo', 'throttle:30,1']);
 Route::prefix('staff/referrals')->middleware(['shop.feature:referrals', 'auth:sanctum', 'abilities:staff,admin', 'staff.2fa'])->group(function () {
     Route::get('/', [App\Http\Controllers\Api\V1\Staff\Promotions\ReferralController::class, 'index']);

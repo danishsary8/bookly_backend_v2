@@ -11,7 +11,7 @@ use Throwable;
 /**
  * The Bookly bot on Telegram's free Bot API (core.telegram.org/bots/api). Customers open it from the website
  * with a one-time link and tap "Share my phone number"; Telegram then tells our webhook their own, proven
- * number. Replies go back in the webhook's answer, so the only calls we make are setWebhook and getMe.
+ * number. The Telegram shop (App\Services\Telegram\Shop) replies with Bot API calls made during the webhook request.
  */
 class TelegramBot
 {

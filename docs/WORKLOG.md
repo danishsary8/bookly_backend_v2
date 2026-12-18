@@ -919,3 +919,16 @@ Branch: `feature/smarter-helper-follow-ups`.
 - OpenAPI (`AssistantContext.book_id`, `filters.page`, intents) and `API.md` updated. Tests: 1157 total (new: AssistantFollowUpsTest 12). Pint clean.
 - New Khmer sentences (no_more, which_book, cancel_order, handoff, fact_more, "Show more" chip) need a native speaker's check.
 
+## Telegram shop: buy printed books in the Bookly bot (done on the backend, 2026-12-18)
+Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-telegram-shopping-design.md`, plan: `docs/superpowers/plans/2026-12-18-telegram-shopping.md`.
+- Private messages and button taps the old bot flows do not use now go to `App\Services\Telegram\Shop\TelegramShop`. A menu keyboard (search, best sellers, new arrivals, cart, my orders, ask) in English or Khmer (the customer's saved language, else Telegram's).
+- Search and questions use the same helper as the website (`RulesEngine`), with its context, so follow-ups work. Each physical book comes as a cover photo card with "Add to cart" and "More like this". Ebook and audiobook questions get a button to the website: the bot sells paperbacks and hardcovers only.
+- Connect: the cart, checkout and orders ask the chat to share its phone number; a verified customer with that number is linked (`customers.telegram_chat_id`) and gets a security email. Unknown numbers get a "Create an account" button.
+- Cart: the website cart, with ➖ ➕ ✖️ buttons that edit the message in place. Checkout: a saved address (added on the website), the totals (delivery, discount, arrival time), then cash on delivery or KHQR. A cart with an ebook offers to remove it or check out on the website.
+- KHQR: the QR is sent as a PNG photo (new dependency `bacon/bacon-qr-code`, GD); "I've paid" checks the payment (paid / minutes left / cancelled when the time ran out). "My orders" lists the last 5 with links and a "Pay with KHQR" button for unpaid KHQR orders.
+- Safety: every update is handled once (`update_id` cache); a Pay tap's idempotency key is `tg-{chat}-{message}`, so a double tap or a Telegram retry places one order; a bug or a Bot API failure never makes the webhook fail (Telegram would retry forever).
+- New migration `2026_12_18_000001_add_source_to_orders_table` (`orders.source`: `telegram`, null = website; the API shows `website`). The Telegram "order placed" message now names KHQR for KHQR orders (it always said cash on delivery).
+- `GET /shop/features` adds `telegram_bot` (bot @username or null). OpenAPI and `API.md` updated.
+- **Operations:** after deploying, run `php artisan telegram:webhook` (or let start-up re-register it) so Telegram also sends button taps (`allowed_updates` now includes `callback_query`). Without it the buttons do nothing.
+- Tests: new `tests/Feature/Telegram/` (ShopMenu, ShopBrowse, ShopConnect, ShopCart, ShopCheckout, ShopKhqr, ShopOrders) plus a KHQR case in `TelegramOrderUpdatesTest`. Pint clean.
+- New Khmer sentences in `lang/km/telegram_shop.php` need a native speaker's check.
