@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Notifications\AccountSecurityNotice;
 use App\Services\Telegram\TelegramLinks;
 use App\Support\PhoneNumber;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 
@@ -87,6 +88,18 @@ class ShopConnectTest extends TelegramShopTestCase
         $this->assertNotNull($reply);
         $this->assertSame('https://bookly.test/register', $this->buttons($reply['reply_markup'])->first()['url']);
         $this->assertSame(0, Customer::whereNotNull('telegram_chat_id')->count());
+    }
+
+    public function test_a_bad_website_address_still_gets_the_answer_through(): void
+    {
+        // SHOP_URL unset (or localhost) makes Telegram refuse a message with a link button; the text must still arrive.
+        config(['shop.url' => 'http://localhost:5173']);
+        $this->message(__('telegram_shop.menu.cart'));
+
+        $this->shareContact()->assertNoContent();
+
+        $delivered = collect(Http::recorded())->filter(fn ($pair) => $pair[1]->json('ok') === true && str_ends_with($pair[0]->url(), '/sendMessage'))->map(fn ($pair) => $pair[0]->data()['text']);
+        $this->assertSame(__('telegram_shop.no_account', ['phone' => PhoneNumber::display('+85512345678')]), $delivered->last());
     }
 
     public function test_a_foreign_number_is_refused(): void

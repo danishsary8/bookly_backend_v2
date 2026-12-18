@@ -946,3 +946,9 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - The bot no longer offers the "Ebooks only" follow-up button (it sells printed books only). Test: `ShopBrowseTest::test_follow_up_buttons_never_offer_ebooks`.
 - Kept as is: a number shared after a website sign-in link expired or was used still gets "link expired".
 - Suite 1228/1228, Pint clean.
+
+## Telegram shop: answers with a bad link button were lost (fixed, 2026-12-18)
+- Second live test: still no answer after sharing the number. When Telegram refuses a message (for example a link button whose address is empty or localhost because `SHOP_URL` is wrong), `ShopChat` only logged it, so the shopper saw nothing. The "no account" answer carries such a button.
+- Fix: on a refusal, the message is sent again without its link buttons (other buttons kept). The test fake now refuses link buttons the way Telegram does. Test: `ShopConnectTest::test_a_bad_website_address_still_gets_the_answer_through`.
+- Owner to check: `SHOP_URL` on Render must be the live website address (https://bookly-frontend-five.vercel.app).
+- Suite 1229/1229, Pint clean.
