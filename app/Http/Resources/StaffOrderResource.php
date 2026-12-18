@@ -43,7 +43,7 @@ class StaffOrderResource extends OrderResource
                 'created_at' => $p->created_at,
             ])->values()),
             'allowed_next_statuses' => collect($this->status->allowedNext())
-                ->filter(fn ($s) => in_array($s, OrderStatusService::STAFF_TARGETS, true))
+                ->filter(fn ($s) => OrderStatusService::staffTargetAllowed($this->resource, $s))
                 ->map->value->values(),
         ];
     }

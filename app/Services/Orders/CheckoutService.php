@@ -221,7 +221,7 @@ class CheckoutService
                     'unit_price' => $variant->price_usd,
                     'subtotal' => Money::format($line['line_total_cents']),
                     'discount_amount' => Money::format($lineDiscounts[$item->id] ?? 0),
-                    ...OrderItem::detailsOf($variant),
+                    ...OrderItem::detailsOf($variant, $item->quantity),
                 ]);
 
                 if (! $variant->format->isDigital() && $this->inventory->deductForSale($variant, $item->quantity, $order)) {

@@ -919,3 +919,9 @@ Branch: `feature/smarter-helper-follow-ups`.
 - OpenAPI (`AssistantContext.book_id`, `filters.page`, intents) and `API.md` updated. Tests: 1157 total (new: AssistantFollowUpsTest 12). Pint clean.
 - New Khmer sentences (no_more, which_book, cancel_order, handoff, fact_more, "Show more" chip) need a native speaker's check.
 
+## Order fulfilment and preorder fixes
+
+- Staff actions and allowed status lists now exclude processing pending KHQR orders and shipping or delivering orders still waiting for stock. Single and bulk changes share the checks.
+- Cancellation removes waiting demand before restoring inventory. Checkout records partial backorders. Multi-book allocation checks each shortage against later FIFO demand.
+- Release notices require a preorder line for the released variant. Updated release fixtures to place orders before release.
+- The preorder and bulk status suites passed all 22 tests with 217 assertions.

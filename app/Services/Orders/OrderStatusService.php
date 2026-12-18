@@ -58,6 +58,20 @@ class OrderStatusService
         return $this->transition($order, OrderStatus::Paid, $staff, $note, during: $during, system: true);
     }
 
+    public static function staffTargetAllowed(Order $order, OrderStatus $to): bool
+    {
+        if (! in_array($to, self::STAFF_TARGETS, true)) {
+            return false;
+        }
+
+        if ($order->is_waiting_stock && in_array($to, [OrderStatus::Shipped, OrderStatus::Delivered], true)) {
+            return false;
+        }
+
+        return ! ($order->payment_method === PaymentMethod::Khqr
+            && $order->status === OrderStatus::Pending && $to === OrderStatus::Processing);
+    }
+
     public function changeByStaff(Order $order, OrderStatus $to, StaffUser $staff, ?string $note = null): Order
     {
         return $this->transition($order, $to, $staff, $note);
@@ -92,7 +106,7 @@ class OrderStatusService
                     throw ValidationException::withMessages(['status' => __('messages.order_not_cancellable')]);
                 }
             }
-            if ($staff && ! $system && ! in_array($to, self::STAFF_TARGETS, true)) {
+            if ($staff && ! $system && ! self::staffTargetAllowed($locked, $to)) {
                 throw ValidationException::withMessages(['status' => "Staff cannot set an order to {$to->value}."]);
             }
             if (! $from->canTransitionTo($to)) {
@@ -100,6 +114,10 @@ class OrderStatusService
             }
 
             if ($to === OrderStatus::Cancelled) {
+                // Remove demand before stock restoration triggers FIFO allocation.
+                if ($locked->is_waiting_stock) {
+                    $locked->update(['is_waiting_stock' => false]);
+                }
                 $this->undoOrder($locked, $staff);
             }
             if ($during !== null) {
