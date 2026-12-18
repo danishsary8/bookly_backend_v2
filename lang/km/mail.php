@@ -100,6 +100,8 @@ return [
     'refund_store_credit' => 'យើងបានសងប្រាក់អ្នកជាឥណទានហាង៖ ប្រើកូដ :code ពេលទូទាត់ ដើម្បីបញ្ចុះ :amount ដុល្លារ មានសុពលភាពរហូតដល់ :date (ប្រើបានម្តង)។',
     'security_telegram_sign_in_subject' => 'មានការចូលគណនី Bookly ថ្មីតាម Telegram',
     'security_telegram_sign_in_body' => 'គណនី Bookly របស់អ្នកត្រូវបានចូលតាម Telegram នៅ :at (ម៉ោងភ្នំពេញ)។ ប្រសិនបើមិនមែនជាអ្នកទេ សូមបើកបូត Bookly ហើយចុច “:button” ឬទាក់ទងមកយើង។',
+    'security_telegram_shop_subject' => 'Telegram អាចទិញទំនិញដោយប្រើគណនី Bookly របស់អ្នកបានហើយ',
+    'security_telegram_shop_body' => ':phone បានភ្ជាប់គណនី Bookly របស់អ្នកទៅ Telegram chat មួយ ដែលឥឡូវអាចប្រើកន្ត្រក និងបញ្ជាទិញបាន។ ប្រសិនបើមិនមែនជាអ្នកទេ សូមកំណត់ពាក្យសម្ងាត់ថ្មី ហើយទាក់ទងមកយើង។',
     'security_phone_added_subject' => 'លេខទូរស័ព្ទមួយត្រូវបានបន្ថែមទៅគណនី Bookly របស់អ្នក',
     'security_phone_added_body' => ':phone អាចចូលគណនី Bookly របស់អ្នកតាម Telegram ឥឡូវនេះ។ ប្រសិនបើមិនមែនជាអ្នកទេ សូមកំណត់ពាក្យសម្ងាត់ឡើងវិញ ហើយទាក់ទងមកយើង។',
     'security_email_changed_subject' => 'អ៊ីមែល Bookly របស់អ្នកត្រូវបានផ្លាស់ប្តូរ',

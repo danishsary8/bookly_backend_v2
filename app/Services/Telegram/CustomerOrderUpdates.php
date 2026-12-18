@@ -3,6 +3,7 @@
 namespace App\Services\Telegram;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Models\Order;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -46,13 +47,14 @@ class CustomerOrderUpdates
         $safeOrderNumber = $this->esc($order->order_number);
         $safeTotal = $this->esc($order->total_amount);
         $safeUrl = $this->esc($orderUrl);
+        $isKhqr = $order->payment_method === PaymentMethod::Khqr;
 
         if ($isKhmer) {
             $message = implode("\n", array_filter([
                 '📚 <b>ការបញ្ជាទិញ Bookly បានជោគជ័យ!</b>',
                 "លេខកូដបញ្ជាទិញ: <b>#{$safeOrderNumber}</b>",
                 "សរុប: <b>\${$safeTotal} USD</b> ({$order->items->sum('quantity')} ក្បាល)",
-                'ការទូទាត់: ប្រគល់លុយពេលទទួលទំនិញ (COD)',
+                $isKhqr ? 'ការទូទាត់: KHQR (បានបង់រួច)' : 'ការទូទាត់: ប្រគល់លុយពេលទទួលទំនិញ (COD)',
                 '',
                 '<b>មុខទំនិញ:</b>',
                 ...$displayedLines,
@@ -65,7 +67,7 @@ class CustomerOrderUpdates
                 '📚 <b>Bookly Order Confirmed!</b>',
                 "Order: <b>#{$safeOrderNumber}</b>",
                 "Total: <b>\${$safeTotal} USD</b> ({$order->items->sum('quantity')} items)",
-                'Payment: Cash on delivery (COD)',
+                $isKhqr ? 'Payment: KHQR (paid)' : 'Payment: Cash on delivery (COD)',
                 '',
                 '<b>Items:</b>',
                 ...$displayedLines,

@@ -22,6 +22,7 @@ class OrderResource extends JsonResource
             'order_number' => $this->order_number,
             'status' => $this->status->value,
             'payment_method' => $this->payment_method->value,
+            'source' => $this->source ?? 'website', // where it was placed: website or telegram
             // A paid QR wins over newer QR rows that were closed as failed (KHQR: one row per QR).
             'payment_status' => $this->whenLoaded('payments', fn () => $this->credit_used_cents > 0 && $this->externalPaymentAmount() === '0.00' ? ($this->status === OrderStatus::Cancelled || $this->status === OrderStatus::Returned ? 'refunded' : 'succeeded') : ($this->payments->firstWhere('status', PaymentStatus::Succeeded) ?? $this->payments->sortByDesc('id')->first())?->status->value),
             // KHQR orders waiting for payment: when the time to pay ends (the shop shows "Pay now" until then).

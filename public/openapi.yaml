@@ -873,6 +873,7 @@ components:
         order_number: { type: string, example: ORD-20261003-7K2QX }
         status: { type: string, enum: [pending, paid, processing, shipped, delivered, cancelled, returned] }
         payment_method: { type: string, enum: [card, cod, khqr] }
+        source: { type: string, enum: [website, telegram], description: 'Where the order was placed: the website or the Bookly Telegram bot' }
         payment_status: { type: string, enum: [pending, succeeded, failed, refunded] }
         payment_due_at: { type: string, format: date-time, nullable: true, description: 'KHQR order waiting for payment: when the time to pay ends; else null' }
         placed_at: { type: string, format: date-time }
@@ -1088,9 +1089,10 @@ paths:
                 properties:
                   data:
                     type: object
-                    required: [referrals]
+                    required: [referrals, telegram_bot]
                     properties:
                       referrals: { type: boolean }
+                      telegram_bot: { type: string, nullable: true, example: BooklyBot, description: 'The Bookly bot @username (no @) for t.me links to shop in Telegram; null when the bot is off' }
   /me/referrals:
     get:
       tags: [Customer]

@@ -100,6 +100,8 @@ return [
     'refund_store_credit' => 'You were refunded as store credit: use code :code at checkout for :amount USD off, valid until :date (one use).',
     'security_telegram_sign_in_subject' => 'New sign-in to Bookly with Telegram',
     'security_telegram_sign_in_body' => 'Your Bookly account was signed in with Telegram on :at (Phnom Penh time). If this wasn\'t you, open the Bookly bot and tap “:button”, or contact us.',
+    'security_telegram_shop_subject' => 'Telegram can now shop with your Bookly account',
+    'security_telegram_shop_body' => ":phone connected your Bookly account to a Telegram chat, which can now use your cart and place orders. If this wasn't you, reset your password and contact us.",
     'security_phone_added_subject' => 'A phone number was added to your Bookly account',
     'security_phone_added_body' => ':phone can now sign in to your Bookly account with Telegram. If this wasn\'t you, reset your password and contact us.',
     'security_email_changed_subject' => 'Your Bookly email was changed',
