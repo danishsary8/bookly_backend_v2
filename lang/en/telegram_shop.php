@@ -29,7 +29,7 @@ return [
     'physical_only' => 'Only paperbacks and hardcovers can be ordered here. Ebooks are on our website.',
     'added' => '✅ “:title” is in your cart.',
     'added_toast' => 'Added to your cart',
-    'cart_title' => '🛒 Your cart · :count books',
+    'cart_title' => '🛒 Your cart · :count book|🛒 Your cart · :count books',
     'cart_empty' => 'Your cart is empty. Search for a book or look at our best sellers.',
     'cart_changed' => 'Your cart has changed. Open it again from the menu.',
     'subtotal' => 'Subtotal: $:amount (delivery is added at checkout)',

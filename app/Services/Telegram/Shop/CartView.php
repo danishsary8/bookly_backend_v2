@@ -23,7 +23,7 @@ class CartView
             return;
         }
 
-        $text = [$chat->t('cart_title', ['count' => $summary['item_count']]), ''];
+        $text = [trans_choice('telegram_shop.cart_title', $summary['item_count'], ['count' => $summary['item_count']], $chat->locale()), ''];
         $rows = [];
         foreach ($summary['lines']->values() as $n => $line) {
             $item = $line['item'];

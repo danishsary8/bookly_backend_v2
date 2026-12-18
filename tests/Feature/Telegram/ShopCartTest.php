@@ -138,4 +138,13 @@ class ShopCartTest extends TelegramShopTestCase
 
         $this->assertStringContainsString(__('telegram_shop.digital_line'), $this->sent('sendMessage')->last()['text']);
     }
+
+    public function test_one_book_is_not_called_books(): void
+    {
+        $this->inCart($this->variant('Dune'));
+
+        $this->message(__('telegram_shop.menu.cart'))->assertNoContent();
+
+        $this->assertStringStartsWith('🛒 Your cart · 1 book'."\n", $this->sent('sendMessage')->last()['text']);
+    }
 }
