@@ -62,6 +62,19 @@ class TelegramBot
         ]);
     }
 
+    /** The commands Telegram lists in the bot's menu, in English (the default) and Khmer. */
+    public function registerCommands(): void
+    {
+        foreach ([null, 'km'] as $language) {
+            $locale = $language ?? 'en';
+            $this->call('setMyCommands', array_filter([
+                'commands' => array_map(fn (string $command) => ['command' => $command, 'description' => __('telegram_shop.commands.'.$command, [], $locale)],
+                    ['start', 'cart', 'orders', 'connect', 'help']),
+                'language_code' => $language,
+            ]));
+        }
+    }
+
     /**
      * Makes sure Telegram really delivers the bot's messages to this API. Checked when a customer starts a link,
      * at most every 10 minutes: if Telegram has another address (or none, e.g. a wrong APP_URL at start-up),

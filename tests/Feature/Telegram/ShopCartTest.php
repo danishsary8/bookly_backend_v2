@@ -119,6 +119,7 @@ class ShopCartTest extends TelegramShopTestCase
 
         $this->assertSame(1, $theirs->fresh()->quantity);
         $this->assertSame(__('telegram_shop.cart_changed'), $this->sent('answerCallbackQuery')->last()['text']);
+        $this->assertNotEmpty($this->sent('sendMessage')); // and the shopper's own cart is shown again, up to date
     }
 
     public function test_empty_cart_offers_best_sellers(): void

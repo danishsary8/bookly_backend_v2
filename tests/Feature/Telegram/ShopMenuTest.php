@@ -109,4 +109,23 @@ class ShopMenuTest extends TelegramShopTestCase
         config(['services.telegram_bot.token' => '']);
         $this->getJson('/api/v1/shop/features')->assertOk()->assertJsonPath('data.telegram_bot', null);
     }
+
+    public function test_cart_and_orders_commands_work_like_the_menu_buttons(): void
+    {
+        $this->message('/cart')->assertNoContent();
+        $this->message('/orders')->assertNoContent();
+
+        // Not connected yet: both ask to connect, like the menu buttons do.
+        $this->assertCount(2, $this->sent('sendMessage')->filter(fn ($m) => $m['text'] === __('telegram_shop.connect_prompt')));
+    }
+
+    public function test_the_webhook_command_also_lists_the_bot_commands_in_both_languages(): void
+    {
+        $this->artisan('telegram:webhook')->assertSuccessful();
+
+        $lists = $this->sent('setMyCommands');
+        $this->assertCount(2, $lists);
+        $this->assertSame(['start', 'cart', 'orders', 'connect', 'help'], collect($lists->first()['commands'])->pluck('command')->all());
+        $this->assertSame(['km'], $lists->pluck('language_code')->filter()->values()->all());
+    }
 }
