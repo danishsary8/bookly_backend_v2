@@ -6,9 +6,11 @@ use App\Models\BookVariant;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
 use App\Models\Order;
+use App\Services\Telegram\OpsAlerts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -144,6 +146,20 @@ class OpsAlertsTest extends TestCase
 
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $r) => $r['chat_id'] === '-100555' && ! str_contains($r['text'], 'Open:'));
+    }
+
+    public function test_a_khqr_order_alert_says_it_is_already_paid(): void
+    {
+        // A KHQR order is announced once the payment arrives: staff must not be told to collect cash.
+        $this->enableAlerts();
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true])]);
+        $order = Order::factory()->create(['payment_method' => 'khqr']);
+
+        app(OpsAlerts::class)->newOrder($order);
+        app(DeferredCallbackCollection::class)->invoke(); // alerts go out after the response
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $r) => str_contains($r['text'], 'Payment: KHQR (paid)') && ! str_contains($r['text'], 'cash on delivery'));
     }
 
     public function test_new_order_alert_includes_note_when_present(): void
