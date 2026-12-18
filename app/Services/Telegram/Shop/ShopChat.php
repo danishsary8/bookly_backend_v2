@@ -121,9 +121,25 @@ class ShopChat
             return is_array($result) ? $result : null;
         } catch (TelegramBotProblem $e) {
             Log::warning('Telegram shop: '.$method.' failed', ['reason' => $e->getMessage()]);
+            // A link button Telegram will not take (SHOP_URL unset or local) must not swallow the whole answer.
+            $markup = $params['reply_markup'] ?? null;
+            if (is_array($markup) && isset($markup['inline_keyboard']) && ($kept = $this->withoutLinks($markup)) !== $markup) {
+                return $this->call($method, [...$params, 'reply_markup' => $kept]);
+            }
 
             return null;
         }
+    }
+
+    /** The inline keyboard without its link buttons (null when nothing is left). */
+    private function withoutLinks(array $markup): ?array
+    {
+        $rows = array_values(array_filter(array_map(
+            fn (array $row) => array_values(array_filter($row, fn (array $button) => ! isset($button['url']))),
+            $markup['inline_keyboard'],
+        )));
+
+        return $rows === [] ? null : ['inline_keyboard' => $rows];
     }
 
     private function stateKey(): string

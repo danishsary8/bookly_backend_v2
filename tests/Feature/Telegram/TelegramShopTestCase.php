@@ -45,6 +45,13 @@ abstract class TelegramShopTestCase extends TestCase
             if (isset($this->failing[$method])) {
                 return Http::response(['ok' => false, 'description' => 'Bad Request: failed'], $this->failing[$method]);
             }
+            // Like Telegram: a button link must be a public http(s) address, or the whole message is refused.
+            foreach (collect($request->data()['reply_markup']['inline_keyboard'] ?? [])->flatten(1) as $button) {
+                $host = parse_url((string) ($button['url'] ?? 'https://ok.test'), PHP_URL_HOST);
+                if (! is_string($host) || $host === 'localhost' || $host === '127.0.0.1') {
+                    return Http::response(['ok' => false, 'description' => 'Bad Request: inline keyboard button URL is invalid'], 400);
+                }
+            }
 
             return Http::response(['ok' => true, 'result' => ['message_id' => 900]]);
         }]);
