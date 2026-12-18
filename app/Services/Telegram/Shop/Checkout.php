@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Shop;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\CartItem;
 use App\Models\Customer;
@@ -9,6 +10,7 @@ use App\Models\CustomerAddress;
 use App\Models\Order;
 use App\Services\Cart\CartService;
 use App\Services\Orders\CheckoutService;
+use App\Services\Payments\KhqrPaymentService;
 use App\Support\Money;
 use Illuminate\Validation\ValidationException;
 
@@ -21,7 +23,8 @@ class Checkout
     /** Addresses offered as buttons; the default one comes first. */
     private const MAX_ADDRESSES = 5;
 
-    public function __construct(private readonly CheckoutService $checkout, private readonly CartService $carts, private readonly CartView $cartView) {}
+    public function __construct(private readonly CheckoutService $checkout, private readonly CartService $carts, private readonly CartView $cartView,
+        private readonly KhqrPaymentService $khqr) {}
 
     /** "Checkout": checks the cart, then asks which saved address to deliver to. */
     public function start(ShopChat $chat, Customer $customer): void
@@ -117,9 +120,55 @@ class Checkout
 
             return null;
         }
-        $result['order']->forceFill(['source' => 'telegram'])->save();
+        $order = $result['order'];
+        $order->forceFill(['source' => 'telegram'])->save();
+        if ($method === PaymentMethod::Khqr) {
+            $this->sendQr($chat, $order);
+        }
 
-        return $result['order'];
+        return $order;
+    }
+
+    /** The order's KHQR as a photo to scan with a bank app, with "I've paid" and a link to the order page. */
+    public function sendQr(ShopChat $chat, Order $order): void
+    {
+        $payment = $this->khqr->qr($order, 'USD');
+        $caption = $chat->t('khqr_caption', [
+            'number' => $order->order_number,
+            'amount' => Money::format(Money::toCents((string) $payment->amount)),
+            'minutes' => $this->minutesLeft($order),
+        ]);
+        if (KhqrPaymentService::mode() === 'test') {
+            $caption .= "\n\n".$chat->t('khqr_test_mode');
+        }
+        $markup = ['inline_keyboard' => [
+            [['text' => $chat->t('khqr_ive_paid'), 'callback_data' => 'paid:'.$order->id]],
+            [['text' => $chat->t('open_order'), 'url' => $this->url('/account/orders/'.$order->id)]],
+        ]];
+        if ($chat->upload(KhqrImage::png((string) $payment->raw_response['qr']), $caption, $markup) === null) {
+            $chat->send($caption, $markup); // the photo could not be sent: the order page shows the same QR
+        }
+    }
+
+    /** "I've paid": asks for the payment's state. @return ?string the toast */
+    public function paid(ShopChat $chat, Customer $customer, int $orderId): ?string
+    {
+        $order = Order::where('customer_id', $customer->id)->where('payment_method', PaymentMethod::Khqr)->find($orderId);
+        if ($order === null) {
+            return $chat->t('order_not_found');
+        }
+        $order = $this->khqr->refresh($order);
+        if ($order->status === OrderStatus::Pending) {
+            return $chat->t('khqr_not_yet', ['minutes' => $this->minutesLeft($order)]);
+        }
+        $chat->send($chat->t($order->status === OrderStatus::Cancelled ? 'khqr_expired' : 'khqr_paid', ['number' => $order->order_number]));
+
+        return null;
+    }
+
+    private function minutesLeft(Order $order): int
+    {
+        return max(1, (int) ceil(now()->diffInSeconds($this->khqr->deadline($order), false) / 60));
     }
 
     /** Takes the ebook and audiobook lines out of the cart, then shows it. */

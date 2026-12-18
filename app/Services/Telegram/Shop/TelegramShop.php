@@ -125,6 +125,7 @@ class TelegramShop
         return match ($verb) {
             'add' => $this->add($chat, $id),
             'inc', 'dec', 'rm' => $this->changeLine($chat, $verb, $id, $messageId),
+            'paid' => ($customer = $this->requireCustomer($chat)) === null ? null : $this->inLocale($chat, fn () => $this->checkout->paid($chat, $customer, $id)),
             default => null,
         };
     }
@@ -209,10 +210,12 @@ class TelegramShop
     private function pay(ShopChat $chat, Customer $customer, string $arg, int $messageId): void
     {
         [$method, $address] = array_pad(explode(':', $arg, 2), 2, '');
-        if ($method !== PaymentMethod::Cod->value || ! ctype_digit($address) || $messageId <= 0) {
+        $method = PaymentMethod::tryFrom($method);
+        $allowed = $method === PaymentMethod::Cod || ($method === PaymentMethod::Khqr && config('payments.khqr.enabled'));
+        if (! $allowed || ! ctype_digit($address) || $messageId <= 0) {
             return;
         }
-        $this->checkout->pay($chat, $customer, PaymentMethod::Cod, (int) $address, $messageId);
+        $this->checkout->pay($chat, $customer, $method, (int) $address, $messageId);
     }
 
     private function cart(ShopChat $chat): void
