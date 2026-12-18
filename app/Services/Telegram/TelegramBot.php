@@ -58,7 +58,7 @@ class TelegramBot
         $this->call('setWebhook', [
             'url' => $this->webhookUrl($base),
             'secret_token' => $this->webhookSecret(),
-            'allowed_updates' => ['message'],
+            'allowed_updates' => ['message', 'callback_query'],
         ]);
     }
 
@@ -101,6 +101,29 @@ class TelegramBot
                 ->post(rtrim((string) config('services.telegram_bot.url'), '/').'/bot'.config('services.telegram_bot.token').'/'.$method, $params);
         } catch (Throwable $e) {
             // The request address holds the token; never let it reach logs or Sentry.
+            throw TelegramBotProblem::unreachable($method, str_replace((string) config('services.telegram_bot.token'), '***', $e->getMessage()));
+        }
+        if ($response->json('ok') !== true) {
+            throw TelegramBotProblem::refused($method, (string) ($response->json('description') ?? 'HTTP '.$response->status()));
+        }
+
+        return $response->json('result');
+    }
+
+    /**
+     * A Bot API call that sends a file (multipart), e.g. the KHQR image for sendPhoto.
+     *
+     * @return array<string, mixed> Telegram's `result`
+     *
+     * @throws TelegramBotProblem
+     */
+    public function upload(string $method, array $params, string $field, string $bytes, string $filename): mixed
+    {
+        $fields = array_map(fn ($value) => is_array($value) ? json_encode($value) : (string) $value, $params);
+        try {
+            $response = Http::timeout(20)->attach($field, $bytes, $filename)
+                ->post(rtrim((string) config('services.telegram_bot.url'), '/').'/bot'.config('services.telegram_bot.token').'/'.$method, $fields);
+        } catch (Throwable $e) {
             throw TelegramBotProblem::unreachable($method, str_replace((string) config('services.telegram_bot.token'), '***', $e->getMessage()));
         }
         if ($response->json('ok') !== true) {

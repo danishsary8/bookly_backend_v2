@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Customer;
 use App\Notifications\AccountSecurityNotice;
 use App\Services\Support\SupportTelegram;
+use App\Services\Telegram\Shop\TelegramShop;
 use App\Services\Telegram\TelegramBot;
 use App\Services\Telegram\TelegramLinks;
 use App\Services\Telegram\TelegramSignIns;
@@ -60,12 +61,21 @@ class TelegramWebhookController extends Controller
         if (! TelegramBot::enabled() || ! hash_equals($this->bot->webhookSecret(), (string) $request->header('X-Telegram-Bot-Api-Secret-Token'))) {
             abort(404);
         }
+        $callback = $request->input('callback_query');
+        if (is_array($callback)) {
+            // Button taps on the shop's messages, from private chats only.
+            if (($callback['message']['chat']['type'] ?? null) === 'private' && isset($callback['id'], $callback['message']['chat']['id'], $callback['from']['id'])) {
+                app(TelegramShop::class)->handleCallback($callback, (int) $request->input('update_id', -1));
+            }
+
+            return response()->noContent();
+        }
         $message = $request->input('message');
         if (is_array($message) && app(SupportTelegram::class)->receive($message, (int) $request->input('update_id', -1))) {
             return response()->noContent();
         }
         // Only private chats with a person; anything else (groups, channels, edits) needs no answer.
-        if (! is_array($message) || ($message['chat']['type'] ?? null) !== 'private' || ! isset($message['chat']['id'], $message['from']['id'])) {
+        if (! is_array($message) || ($message['chat']['type'] ?? null) !== 'private' || ! isset($message['chat']['id'], $message['from']['id']) || ($message['from']['is_bot'] ?? false)) {
             return response()->noContent();
         }
         $chatId = (int) $message['chat']['id'];
@@ -84,7 +94,10 @@ class TelegramWebhookController extends Controller
             return $this->opened($chatId, $start[1]);
         }
 
-        return $this->reply($chatId, "Hi! I'm the Bookly bot. To sign in or confirm your phone number, open me from the Bookly website: tap “Continue with Telegram”.");
+        // Everything else is shopping: search, questions, the menu (physical books only).
+        app(TelegramShop::class)->handleMessage($message, (int) $request->input('update_id', -1));
+
+        return response()->noContent();
     }
 
     /** "/start <code>": the customer came from the website. */
