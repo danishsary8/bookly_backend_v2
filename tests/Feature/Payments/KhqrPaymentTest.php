@@ -10,8 +10,10 @@ use App\Models\ExchangeRate;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\StaffUser;
+use App\Notifications\KhqrReviewNotification;
 use App\Notifications\OrderPlacedNotification;
 use App\Notifications\PaidAfterCancelNotification;
+use App\Services\Orders\OrderStatusService;
 use App\Services\Payments\Khqr\KhqrBuilder;
 use App\Services\Payments\KhqrPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Validation\ValidationException;
 use Tests\Concerns\ActsAsStaff;
 use Tests\TestCase;
 
@@ -66,6 +69,106 @@ class KhqrPaymentTest extends TestCase
         return $this->asCustomer()->withHeader('Idempotency-Key', 'khqr-'.uniqid())->postJson('/api/v1/checkout', [
             'address_id' => $address->id, 'payment_method' => 'khqr',
         ])->assertCreated()->assertJsonPath('data.payment_method', 'khqr')->assertJsonPath('data.status', 'pending')->json('data.id');
+    }
+
+    public function test_expired_uncertain_payment_hides_qrs_retries_and_alerts_once(): void
+    {
+        $this->bakongMode();
+        $staff = StaffUser::factory()->create();
+        $id = $this->placeKhqrOrder();
+        Http::fake(['*' => Http::sequence()->pushStatus(503)->push(['responseCode' => 1, 'errorCode' => 17])->push(['unexpected' => true])]);
+        $this->travel(16)->minutes();
+        for ($i = 0; $i < 4; $i++) {
+            $this->asCustomer()->getJson("/api/v1/orders/{$id}/payment")->assertOk()
+                ->assertJsonPath('data.status', 'awaiting_payment')->assertJsonCount(0, 'data.qrs');
+            $this->artisan('payments:expire-khqr')->assertSuccessful();
+            $this->travel(6)->minutes();
+        }
+        Http::assertSentCount(3);
+        Notification::assertSentToTimes($staff, KhqrReviewNotification::class, 1);
+        $this->assertSame(3, $this->variant->fresh()->stock_quantity);
+    }
+
+    public function test_expiry_retries_and_only_cancels_after_confirmed_negative(): void
+    {
+        $this->bakongMode();
+        $id = $this->placeKhqrOrder();
+        Http::fake(['*' => Http::sequence()->pushStatus(503)->push(['responseCode' => 1, 'errorCode' => 1])]);
+        $this->travel(16)->minutes();
+        $this->artisan('payments:expire-khqr')->assertSuccessful();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'pending']);
+        $this->travel(6)->minutes();
+        $this->artisan('payments:expire-khqr')->assertSuccessful();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'cancelled']);
+    }
+
+    public function test_local_bakong_budget_exhaustion_does_not_release_inventory(): void
+    {
+        $this->bakongMode();
+        $id = $this->placeKhqrOrder();
+        $this->travel(16)->minutes();
+        Cache::put('bakong-checks:'.now('Asia/Phnom_Penh')->toDateString(), 95, now()->addDay());
+        Http::fake();
+        $this->artisan('payments:expire-khqr')->assertSuccessful();
+        Http::assertNothingSent();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'pending']);
+        $this->assertSame(3, $this->variant->fresh()->stock_quantity);
+    }
+
+    public function test_stale_automatic_cancel_cannot_cancel_paid_waiting_order(): void
+    {
+        $order = Order::findOrFail($this->placeKhqrOrder());
+        Order::whereKey($order->id)->update(['status' => 'paid', 'is_waiting_stock' => true]);
+        try {
+            app(OrderStatusService::class)->cancelAutomatically($order, 'timeout');
+            $this->fail('A paid order was cancelled.');
+        } catch (ValidationException) {
+            $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'paid']);
+            $this->assertSame(3, $this->variant->fresh()->stock_quantity);
+        }
+    }
+
+    public function test_scheduled_check_finds_late_payment_once(): void
+    {
+        $this->bakongMode();
+        $staff = StaffUser::factory()->create();
+        $id = $this->placeKhqrOrder();
+        $this->asCustomer()->postJson("/api/v1/orders/{$id}/cancel")->assertOk();
+        $payment = Payment::whereOrderId($id)->firstOrFail();
+        Http::fake(['*' => Http::sequence()->push(['responseCode' => 1, 'errorCode' => 1])->push(['responseCode' => 0, 'data' => ['amount' => $payment->amount, 'currency' => 'USD', 'hash' => 'late']])]);
+        for ($i = 0; $i < 3; $i++) {
+            $this->travel(21)->minutes();
+            $this->artisan('payments:expire-khqr')->assertSuccessful();
+        }
+        $this->assertTrue($payment->fresh()->raw_response['paid_after_cancel']);
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'cancelled']);
+        Notification::assertSentToTimes($staff, PaidAfterCancelNotification::class, 1);
+        Http::assertSentCount(2);
+    }
+
+    public function test_manual_selection_and_scheduled_duplicate_detection(): void
+    {
+        $this->bakongMode();
+        Http::fake(['*' => Http::sequence()->push(['responseCode' => 1, 'errorCode' => 1])->push(['responseCode' => 0, 'data' => ['currency' => 'KHR', 'amount' => 108650, 'hash' => 'second']])]);
+        $id = $this->placeKhqrOrder();
+        $this->asCustomer()->postJson("/api/v1/orders/{$id}/payment/qr", ['currency' => 'KHR'])->assertOk();
+        $usd = Payment::whereOrderId($id)->whereCurrency('USD')->firstOrFail();
+        $khr = Payment::whereOrderId($id)->whereCurrency('KHR')->firstOrFail();
+        $token = $this->staffToken(admin: true);
+        $url = "/api/v1/staff/orders/{$id}/mark-paid";
+        $body = ['note' => 'Verified USD in bank'];
+        $this->asToken($token)->postJson($url, $body)->assertUnprocessable()->assertJsonValidationErrors('payment_id');
+        $this->asToken($token)->postJson($url, $body + ['payment_id' => 999999])->assertUnprocessable();
+        $this->asToken($token)->postJson($url, $body + ['payment_id' => $usd->id])->assertOk();
+        $this->assertDatabaseHas('payments', ['id' => $usd->id, 'status' => 'succeeded']);
+        $this->travel(21)->minutes();
+        $this->artisan('payments:expire-khqr')->assertSuccessful();
+        $this->travel(20)->minutes();
+        $this->artisan('payments:expire-khqr')->assertSuccessful();
+        $this->assertSame('second', $khr->fresh()->raw_response['additional_payment']['hash']);
+        $this->assertSame(1, Payment::whereOrderId($id)->whereStatus('succeeded')->count());
+        Notification::assertSentTo(StaffUser::all(), KhqrReviewNotification::class);
+        Http::assertSentCount(2);
     }
 
     public function test_delivery_options_list_the_ways_to_pay(): void

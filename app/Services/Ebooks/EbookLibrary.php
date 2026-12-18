@@ -4,6 +4,7 @@ namespace App\Services\Ebooks;
 
 use App\Enums\BookFormat;
 use App\Enums\OrderStatus;
+use App\Enums\ReturnStatus;
 use App\Models\Customer;
 use App\Models\Order;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,7 +13,7 @@ use Illuminate\Support\Collection;
 /**
  * Who may read which ebook. A customer owns a book's ebook through an order containing its ebook format that has been
  * paid (KHQR) or confirmed by staff (cash on delivery): paid, processing, shipped or delivered. Derived from orders,
- * so a cancelled or returned order takes the ebook away by itself.
+ * so a physical-only refund on a mixed order leaves its non-returnable ebooks available.
  */
 class EbookLibrary
 {
@@ -45,6 +46,10 @@ class EbookLibrary
 
     private function ordersWithEbooks(Customer $customer): Builder
     {
-        return Order::query()->where('orders.customer_id', $customer->id)->whereIn('orders.status', self::owningStatuses());
+        return Order::query()->where('orders.customer_id', $customer->id)->where(function (Builder $orders) {
+            $orders->whereIn('orders.status', self::owningStatuses())
+                ->orWhere(fn (Builder $returned) => $returned->where('orders.status', OrderStatus::Returned)
+                    ->whereHas('returns', fn (Builder $returns) => $returns->where('status', ReturnStatus::Refunded)));
+        });
     }
 }

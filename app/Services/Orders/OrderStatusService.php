@@ -40,12 +40,12 @@ class OrderStatusService
     }
 
     /**
-     * A cancel done by the system (e.g. the hourly demo reset): the same rule as a customer cancel (pending only, stock
-     * and coupon use given back), but the history says it was automatic, not the customer's choice.
+     * A cancel done by the system (e.g. the hourly demo reset): pending only, stock
+     * and coupon use given back, and the history says it was automatic, not the customer's choice.
      */
     public function cancelAutomatically(Order $order, string $reason): Order
     {
-        return $this->transition($order, OrderStatus::Cancelled, null, "Cancelled automatically: {$reason}", customer: true);
+        return $this->transition($order, OrderStatus::Cancelled, null, "Cancelled automatically: {$reason}", pendingOnly: true);
     }
 
     /**
@@ -95,12 +95,15 @@ class OrderStatusService
         $this->audit->custom($staff, 'status_changed', $lockedOrder, ['status' => $from->value], ['status' => OrderStatus::Returned->value, 'note' => $note]);
     }
 
-    private function transition(Order $order, OrderStatus $to, ?StaffUser $staff, ?string $note, bool $customer = false, ?\Closure $during = null, bool $system = false): Order
+    private function transition(Order $order, OrderStatus $to, ?StaffUser $staff, ?string $note, bool $customer = false, ?\Closure $during = null, bool $system = false, bool $pendingOnly = false): Order
     {
-        $updated = DB::transaction(function () use ($order, $to, $staff, $note, $customer, $during, $system) {
+        $updated = DB::transaction(function () use ($order, $to, $staff, $note, $customer, $during, $system, $pendingOnly) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
             $from = $locked->status;
 
+            if ($pendingOnly && $from !== OrderStatus::Pending) {
+                throw ValidationException::withMessages(['status' => __('messages.order_not_cancellable')]);
+            }
             if ($customer && $from !== OrderStatus::Pending) {
                 if (! ($locked->is_waiting_stock && in_array($from, [OrderStatus::Paid, OrderStatus::Processing], true))) {
                     throw ValidationException::withMessages(['status' => __('messages.order_not_cancellable')]);
