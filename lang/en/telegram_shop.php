@@ -62,6 +62,9 @@ return [
     'khqr_not_yet' => 'Not paid yet. Minutes left to pay: :minutes',
     'khqr_expired' => 'The time to pay for order #:number ended, so it was cancelled. You can order again any time.',
     'order_not_found' => 'That order is not in your account.',
+    'orders_title' => '📦 Your latest orders',
+    'order_line' => '#:number · :date · :status · $:total',
+    'no_orders' => 'You have no orders yet. Search for a book to place your first one.',
     'menu' => [
         'search' => '🔍 Search books',
         'best_sellers' => '⭐ Best sellers',

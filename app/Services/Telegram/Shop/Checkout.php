@@ -166,6 +166,19 @@ class Checkout
         return null;
     }
 
+    /** "Pay with KHQR" in My orders: the QR again while the order waits, else what happened to it. @return ?string the toast */
+    public function qrAgain(ShopChat $chat, Customer $customer, int $orderId): ?string
+    {
+        $order = Order::where('customer_id', $customer->id)->where('payment_method', PaymentMethod::Khqr)->find($orderId);
+        if ($order !== null && $this->khqr->refresh($order)->status === OrderStatus::Pending) {
+            $this->sendQr($chat, $order->fresh());
+
+            return null;
+        }
+
+        return $this->paid($chat, $customer, $orderId);
+    }
+
     private function minutesLeft(Order $order): int
     {
         return max(1, (int) ceil(now()->diffInSeconds($this->khqr->deadline($order), false) / 60));

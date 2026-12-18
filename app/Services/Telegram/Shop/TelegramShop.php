@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Shop;
 
+use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\BookVariant;
 use App\Models\Customer;
@@ -125,6 +126,7 @@ class TelegramShop
         return match ($verb) {
             'add' => $this->add($chat, $id),
             'inc', 'dec', 'rm' => $this->changeLine($chat, $verb, $id, $messageId),
+            'qr' => ($customer = $this->requireCustomer($chat)) === null ? null : $this->inLocale($chat, fn () => $this->checkout->qrAgain($chat, $customer, $id)),
             'paid' => ($customer = $this->requireCustomer($chat)) === null ? null : $this->inLocale($chat, fn () => $this->checkout->paid($chat, $customer, $id)),
             default => null,
         };
@@ -238,11 +240,34 @@ class TelegramShop
         }
     }
 
+    /** "My orders": the latest five, each linking to its page on the website. */
     private function orders(ShopChat $chat): void
     {
         if (($customer = $this->requireCustomer($chat)) === null) {
             return;
         }
+        $orders = $customer->orders()->latest('placed_at')->latest('id')->limit(5)->get();
+        if ($orders->isEmpty()) {
+            $chat->send($chat->t('no_orders'));
+
+            return;
+        }
+        $lines = [$chat->t('orders_title'), ''];
+        $rows = [];
+        foreach ($orders as $order) {
+            $lines[] = $chat->t('order_line', [
+                'number' => $order->order_number,
+                'date' => $order->placed_at?->setTimezone(config('shop.timezone', 'Asia/Phnom_Penh'))->format('j M Y') ?? '',
+                'status' => __('assistant.statuses.'.$order->status->value, [], $chat->locale()),
+                'total' => $order->total_amount,
+            ]);
+            $row = [['text' => '#'.$order->order_number, 'url' => rtrim((string) config('shop.url'), '/').'/account/orders/'.$order->id]];
+            if ($order->payment_method === PaymentMethod::Khqr && $order->status === OrderStatus::Pending) {
+                $row[] = ['text' => $chat->t('pay_khqr'), 'callback_data' => 'qr:'.$order->id];
+            }
+            $rows[] = $row;
+        }
+        $chat->send(implode("\n", $lines), ['inline_keyboard' => $rows]);
     }
 
     /**

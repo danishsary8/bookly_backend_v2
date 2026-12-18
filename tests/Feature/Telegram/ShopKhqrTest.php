@@ -109,6 +109,18 @@ class ShopKhqrTest extends TelegramShopTestCase
         $this->assertCount(0, $this->sent('sendMessage'));
     }
 
+    public function test_my_orders_can_send_the_qr_again(): void
+    {
+        $this->tap('pay:khqr:'.$this->home->id, messageId: 600)->assertNoContent();
+        $order = Order::sole();
+        $firstQr = $this->lastUpload()['photo'];
+
+        $this->tap('qr:'.$order->id)->assertNoContent();
+
+        $this->assertSame(2, collect(Http::recorded())->filter(fn ($pair) => str_ends_with($pair[0]->url(), '/sendPhoto'))->count());
+        $this->assertSame($firstQr, $this->lastUpload()['photo'], 'the same waiting QR, not a new one');
+    }
+
     public function test_png_renderer_makes_a_valid_image(): void
     {
         $png = KhqrImage::png('00020101021229180014khqr@example5204599953038405802KH5906Bookly6010Phnom Penh6304ABCD');
