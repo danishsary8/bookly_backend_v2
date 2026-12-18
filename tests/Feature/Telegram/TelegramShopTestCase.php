@@ -27,13 +27,23 @@ abstract class TelegramShopTestCase extends TestCase
         $this->telegramAnswers();
     }
 
+    /** @var array<string, int> Bot API methods that fail, with the HTTP status */
+    private array $failing = [];
+
+    private bool $faked = false;
+
     /** What the fake Bot API answers; a method can be made to fail with a status code. */
     protected function telegramAnswers(array $failing = []): void
     {
-        Http::fake(['api.telegram.org/*' => function (Request $request) use ($failing) {
+        $this->failing = $failing;
+        if ($this->faked) {
+            return;
+        }
+        $this->faked = true;
+        Http::fake(['api.telegram.org/*' => function (Request $request) {
             $method = basename(parse_url($request->url(), PHP_URL_PATH));
-            if (isset($failing[$method])) {
-                return Http::response(['ok' => false, 'description' => 'Bad Request: failed'], $failing[$method]);
+            if (isset($this->failing[$method])) {
+                return Http::response(['ok' => false, 'description' => 'Bad Request: failed'], $this->failing[$method]);
             }
 
             return Http::response(['ok' => true, 'result' => ['message_id' => 900]]);

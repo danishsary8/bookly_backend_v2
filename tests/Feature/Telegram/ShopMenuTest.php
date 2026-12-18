@@ -63,6 +63,7 @@ class ShopMenuTest extends TelegramShopTestCase
 
         $this->message('/start')->assertNoContent();
         $this->tap('nothing-known')->assertNoContent();
+        $this->assertCount(1, $this->sent('sendMessage')); // tried once, failed, no retry loop
     }
 
     public function test_search_and_ask_buttons_prompt_for_text(): void

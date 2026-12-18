@@ -358,7 +358,8 @@ class RulesEngine implements AssistantEngine
     {
         $ids = app(RecommendationService::class)->getRecommendedIdsForBook($book, 5);
         $cards = Book::query()->forCards()->whereIn('books.id', $ids)->get()->keyBy('id');
-        $books = BookResource::collection(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values())->resolve(request());
+        // As plain arrays (resolve() keeps nested resources as objects), like the search results.
+        $books = BookResource::collection(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values())->response(request())->getData(true)['data'];
 
         return $this->result('similar', __('assistant.similar', ['title' => $book->title]), '/books/'.$book->id, $books, context: ['book_id' => $book->id]);
     }
