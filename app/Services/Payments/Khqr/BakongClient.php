@@ -50,12 +50,17 @@ class BakongClient
         }
 
         $body = $response->json();
-        if ((int) ($body['responseCode'] ?? 1) === 0 && is_array($body['data'] ?? null)) {
+        if (in_array($body['responseCode'] ?? null, [0, '0'], true) && is_array($body['data'] ?? null)) {
             return $body['data'];
         }
         if ((int) ($body['errorCode'] ?? 0) === self::DAILY_LIMIT_ERROR) {
             // Bakong answers 200 with errorCode 17 once the token's 100 requests for the day are used: not "not paid".
             throw new BakongUnavailable('error', (string) ($body['responseMessage'] ?? 'Bakong daily request limit exceeded.'));
+        }
+
+        if (! in_array($body['responseCode'] ?? null, [1, '1'], true)
+            || ! in_array($body['errorCode'] ?? null, [1, '1'], true)) {
+            throw new BakongUnavailable('error', 'Unexpected Bakong transaction response.');
         }
 
         // Pages poll every few seconds: log Bakong's answer for each QR at most once per 5 minutes.

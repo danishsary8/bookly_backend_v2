@@ -10,6 +10,7 @@ use App\Models\BookVariant;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderReturn;
+use App\Services\Ebooks\EbookLibrary;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\ActsAsStaff;
 use Tests\Concerns\BuildsOrders;
@@ -70,6 +71,9 @@ class StaffReturnsTest extends TestCase
         // Every physical copy came back (the ebook is not returnable), so the order is returned.
         $order->refresh();
         $this->assertSame(OrderStatus::Returned, $order->status);
+        $library = app(EbookLibrary::class);
+        $this->assertTrue($library->ownedBookIds($this->customer)->contains($ebook->book_id));
+        $this->assertSame($order->id, $library->owningOrder($this->customer, $ebook->book_id)?->id);
         $this->assertSame(PaymentStatus::Refunded, $order->payments()->first()->status);
         $this->assertEqualsCanonicalizing(['order_return.approved', 'order_return.refunded', 'order.status_changed'],
             AdminAuditLog::orderBy('id')->pluck('action')->all());

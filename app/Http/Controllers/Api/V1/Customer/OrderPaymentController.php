@@ -67,7 +67,7 @@ class OrderPaymentController extends Controller
             'total_usd' => (string) $order->total_amount,
             'paid' => $paid ? ['currency' => $paid->currency, 'amount' => (string) $paid->amount, 'paid_at' => $paid->raw_response['paid_at'] ?? null] : null,
             // Only the waiting QRs, one per currency (newest).
-            'qrs' => $status === 'awaiting_payment'
+            'qrs' => $status === 'awaiting_payment' && now()->lt($deadline)
                 ? $rows->where('status', PaymentStatus::Pending)->sortByDesc('id')->unique('currency')->sortBy('currency', SORT_STRING, true)->values()->map(fn ($p) => [
                     'currency' => $p->currency,
                     'amount' => $p->currency === 'KHR' ? (string) (int) $p->amount : (string) $p->amount,

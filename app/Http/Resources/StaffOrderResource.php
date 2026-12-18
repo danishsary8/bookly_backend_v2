@@ -39,6 +39,7 @@ class StaffOrderResource extends OrderResource
                     isset($p->raw_response['paid']) => 'bakong',
                     default => null,
                 },
+                'additional_payment' => isset($p->raw_response['additional_payment']),
                 'paid_after_cancel' => (bool) ($p->raw_response['paid_after_cancel'] ?? false),
                 'created_at' => $p->created_at,
             ])->values()),

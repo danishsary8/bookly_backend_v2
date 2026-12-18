@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentWebhookLog;
 use App\Models\StaffUser;
+use App\Notifications\KhqrReviewNotification;
 use App\Notifications\PaidAfterCancelNotification;
 use App\Services\CurrencyService;
 use App\Services\Orders\CheckoutService;
@@ -30,8 +31,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * KHQR payments (design docs/superpowers/specs/2026-11-02-khqr-payments-design.md). One payment row per QR
- * (USD, and KHR once asked). An order waits `pay_minutes` for payment, then is cancelled automatically and its stock
- * goes back. A payment is counted once: OrderStatusService::markPaid locks the order and allows pending -> paid only.
+ * (USD, and KHR once asked). An order waits `pay_minutes` for payment, then releases stock only after a confirmed negative in Bakong mode. A payment is counted once: OrderStatusService::markPaid locks the order and allows pending -> paid only.
  */
 class KhqrPaymentService
 {
@@ -64,11 +64,15 @@ class KhqrPaymentService
     public function qr(Order $order, string $currency): Payment
     {
         $order = $this->refresh($order);
-        if ($order->status !== OrderStatus::Pending) {
-            throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
-        }
 
-        return $this->pendingQrs($order)->firstWhere('currency', $currency) ?? $this->createQr($order, $currency);
+        return DB::transaction(function () use ($order, $currency) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== OrderStatus::Pending || now()->gte($this->deadline($locked))) {
+                throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
+            }
+
+            return $this->pendingQrs($locked)->firstWhere('currency', $currency) ?? $this->createQr($locked, $currency);
+        });
     }
 
     /** Bakong's Open API allows 100 requests a day per token: ask about one order at most every 10 seconds. */
@@ -92,8 +96,8 @@ class KhqrPaymentService
     }
 
     /**
-     * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 10 seconds per order), and cancels the
-     * order once its time is over (after one last check, so a payment in the final seconds is not lost).
+     * Brings a KHQR order up to date: in Bakong mode asks Bakong (at most every 10 seconds per order), and retries
+     * inconclusive expiry checks before asking staff to verify the bank receipt.
      */
     public function refresh(Order $order): Order
     {
@@ -102,9 +106,32 @@ class KhqrPaymentService
         }
 
         $over = now()->greaterThanOrEqualTo($this->deadline($order));
-        if (self::mode() === 'bakong' && ($over || Cache::add("khqr-check:{$order->id}", true, now()->addSeconds(self::CHECK_EVERY_SECONDS)))) {
-            $this->checkWithBakong($order);
+        if (self::mode() === 'bakong') {
+            if (! $over) {
+                if (Cache::add("khqr-check:{$order->id}", true, now()->addSeconds(self::CHECK_EVERY_SECONDS))) {
+                    $this->checkWithBakong($order);
+                }
+
+                return $order->fresh();
+            }
+
+            // Do not spend the daily budget on each browser poll during an outage.
+            $attempts = "khqr-expiry-attempts:{$order->id}";
+            if (Cache::get($attempts, 0) >= 3 || ! Cache::add("khqr-expiry:{$order->id}", true, now()->addMinutes(5))) {
+                return $order->fresh();
+            }
+            $unpaid = $this->checkWithBakong($order);
             $order = $order->fresh();
+            if (! $unpaid) {
+                if ($order->status === OrderStatus::Pending) {
+                    Cache::add($attempts, 0, now()->addDay());
+                    if (Cache::increment($attempts) === 3) {
+                        $this->requestReview($order, 'KHQR expired without a reliable result. Check the bank before confirming or cancelling.');
+                    }
+                }
+
+                return $order;
+            }
         }
 
         if ($over && $order->status === OrderStatus::Pending) {
@@ -134,10 +161,17 @@ class KhqrPaymentService
     }
 
     /** Staff with order management (or an admin) saw the money arrive, e.g. in the bank app, and confirm it. */
-    public function markPaidByStaff(Order $order, StaffUser $staff, string $note): Order
+    public function markPaidByStaff(Order $order, StaffUser $staff, string $note, ?int $paymentId = null): Order
     {
-        $order = $this->refresh($order);
-        $payment = $order->payment_method === PaymentMethod::Khqr && $order->status === OrderStatus::Pending ? $this->pendingQrs($order)->first() : null;
+        if (now()->lt($this->deadline($order))) {
+            $order = $this->refresh($order);
+        }
+        $payments = $this->pendingQrs($order);
+        if ($paymentId === null && $payments->count() > 1) {
+            throw ValidationException::withMessages(['payment_id' => 'Select the QR matching the bank payment.']);
+        }
+        $payment = $order->payment_method === PaymentMethod::Khqr && $order->status === OrderStatus::Pending
+            ? ($paymentId === null ? $payments->first() : $payments->firstWhere('id', $paymentId)) : null;
         if ($payment === null) {
             throw ValidationException::withMessages(['order' => 'Only a KHQR order that is waiting for payment can be marked as paid.']);
         }
@@ -145,30 +179,90 @@ class KhqrPaymentService
         return $this->markPaid($order, $payment, ['by_staff_id' => $staff->id, 'amount' => $payment->amount, 'currency' => $payment->currency], "KHQR, confirmed by staff: {$note}", $staff);
     }
 
-    /** Asks Bakong about every waiting QR of the order. Bakong being unavailable never breaks the page. */
-    private function checkWithBakong(Order $order): void
+    /** Only a conclusive negative for every QR permits automatic cancellation. */
+    private function checkWithBakong(Order $order): bool
     {
-        foreach ($this->pendingQrs($order) as $payment) {
-            if (! self::takeDailyCheck()) {
-                return; // each Bakong request counts towards its 100-a-day limit
-            }
+        $payments = $this->pendingQrs($order);
+        foreach ($payments as $payment) {
             try {
-                $transaction = $this->bakong->checkByMd5($payment->provider_transaction_id);
-                Cache::put(self::HEALTH_KEY, ['status' => 'ok', 'at' => now()->toIso8601String()], now()->addDay());
-            } catch (BakongUnavailable $e) {
-                Cache::put(self::HEALTH_KEY, ['status' => $e->reason, 'at' => now()->toIso8601String()], now()->addDay());
-                // Pages poll every few seconds: log each failure reason at most once per 10 minutes.
-                if (Cache::add("khqr-bakong-failure-logged:{$e->reason}", true, now()->addMinutes(10))) {
-                    Log::warning('Bakong check failed', ['reason' => $e->reason, 'message' => $e->getMessage(), 'order_id' => $order->id]);
-                }
-
-                return;
+                $transaction = $this->lookup($payment);
+            } catch (BakongUnavailable) {
+                return false;
             }
             if ($transaction !== null) {
                 $this->markPaid($order, $payment, $transaction, 'KHQR (Bakong)');
 
-                return;
+                return false;
             }
+        }
+
+        return $payments->isNotEmpty();
+    }
+
+    private function lookup(Payment $payment): ?array
+    {
+        if (! self::takeDailyCheck()) {
+            throw new BakongUnavailable('quota', 'Daily check budget exhausted.');
+        }
+        try {
+            $transaction = $this->bakong->checkByMd5($payment->provider_transaction_id);
+            Cache::put(self::HEALTH_KEY, ['status' => 'ok', 'at' => now()->toIso8601String()], now()->addDay());
+
+            return $transaction;
+        } catch (BakongUnavailable $e) {
+            Cache::put(self::HEALTH_KEY, ['status' => $e->reason, 'at' => now()->toIso8601String()], now()->addDay());
+            if (Cache::add("khqr-bakong-failure-logged:{$e->reason}", true, now()->addMinutes(10))) {
+                Log::warning('Bakong check failed', ['reason' => $e->reason, 'order_id' => $payment->order_id]);
+            }
+            throw $e;
+        }
+    }
+
+    private function requestReview(Order $order, string $message): void
+    {
+        Notification::send(StaffUser::active()->get(), new KhqrReviewNotification($order->id, "Order {$order->order_number}: {$message}"));
+    }
+
+    /** Check closed sibling QRs and cancelled orders after the QR deadline.
+     * Keep the remaining daily allowance available for active checkouts.
+     */
+    public function reconcileClosedQrs(): void
+    {
+        $cutoff = now()->subMinutes((int) config('payments.khqr.pay_minutes') + 5);
+        $rows = Payment::where('provider', PaymentProvider::Bakong)->where('status', PaymentStatus::Failed)
+            ->where('raw_response->mode', 'bakong')->whereNull('raw_response->additional_payment')
+            ->whereNull('raw_response->reconciled_at')
+            ->where('updated_at', '<=', now()->subMinutes(5))
+            ->whereHas('order', fn ($q) => $q->where('status', '!=', OrderStatus::Pending)
+                ->whereBetween('placed_at', [now()->subDays(2), $cutoff]))
+            ->with('order')->orderBy('updated_at')->limit(10)->get();
+
+        foreach ($rows as $payment) {
+            if (! Cache::add("khqr-closed:{$payment->id}", true, now()->addMinutes(15))) {
+                continue;
+            }
+            $budget = 'khqr-closed-checks:'.now('Asia/Phnom_Penh')->toDateString();
+            Cache::add($budget, 0, now()->addDays(2));
+            if (Cache::increment($budget) > 20) {
+                break;
+            }
+            try {
+                $transaction = $this->lookup($payment);
+            } catch (BakongUnavailable) {
+                break;
+            }
+            if ($transaction !== null) {
+                $this->markPaid($payment->order, $payment, $transaction, 'KHQR (Bakong)');
+                if (! KhqrTransactionMatcher::matches((string) $payment->amount, $payment->currency, $transaction)) {
+                    $this->requestReview($payment->order, "Bakong receipt differs from QR #{$payment->id}. Verify the amount and currency with the bank.");
+                    Payment::whereKey($payment->id)->update(['raw_response->reconciled_at' => now()->toIso8601String()]);
+                }
+
+                continue;
+            }
+            $key = isset($payment->raw_response['first_check_at']) ? 'reconciled_at' : 'first_check_at';
+            Payment::whereKey($payment->id)->where('status', PaymentStatus::Failed)
+                ->update(["raw_response->{$key}" => now()->toIso8601String()]);
         }
     }
 
@@ -200,6 +294,10 @@ class KhqrPaymentService
                 $locked->payments()->where('status', PaymentStatus::Pending)->whereKeyNot($row->id)->update(['status' => PaymentStatus::Failed]);
             });
         } catch (ValidationException) {
+            if (! $fromBakong) {
+                throw ValidationException::withMessages(['order' => __('messages.order_not_awaiting_payment')]);
+            }
+
             return $this->paidButNotPending($order, $payment, $transaction);
         }
 
@@ -211,17 +309,20 @@ class KhqrPaymentService
         return $paid;
     }
 
-    /** Already paid (a second check): nothing to do. Cancelled: keep the money on record and tell staff to refund. */
+    /** Ignore replays, record late receipts and flag payments against a different closed QR. */
     private function paidButNotPending(Order $order, Payment $payment, array $transaction): Order
     {
-        $order = $order->fresh();
-        if ($order->status !== OrderStatus::Cancelled) {
-            return $order;
-        }
-
         $flagged = DB::transaction(function () use ($order, $payment, $transaction) {
+            $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
             $row = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
-            if ($row->status === PaymentStatus::Succeeded) {
+            if ($row->status !== PaymentStatus::Failed || isset($row->raw_response['additional_payment'])) {
+                return false;
+            }
+            if ($order->status !== OrderStatus::Cancelled || $order->payments()->where('status', PaymentStatus::Succeeded)->exists()) {
+                // Preserve evidence separately so reports do not count the sale twice.
+                $row->update(['raw_response' => [...$row->raw_response, 'additional_payment' => $transaction]]);
+                $this->requestReview($order, "Additional KHQR receipt {$row->amount} {$row->currency} (payment #{$row->id}). Check the bank for a possible duplicate and refund if needed.");
+
                 return false;
             }
             $row->update(['status' => PaymentStatus::Succeeded, 'raw_response' => [...($row->raw_response ?? []), 'paid' => $transaction, 'paid_at' => now()->toIso8601String(), 'paid_after_cancel' => true]]);
@@ -235,7 +336,7 @@ class KhqrPaymentService
             ]));
         }
 
-        return $order;
+        return $order->fresh();
     }
 
     /** @return Collection<int, Payment> newest first */

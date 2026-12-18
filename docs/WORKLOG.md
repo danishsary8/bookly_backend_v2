@@ -925,3 +925,10 @@ Branch: `feature/smarter-helper-follow-ups`.
 - Cancellation removes waiting demand before restoring inventory. Checkout records partial backorders. Multi-book allocation checks each shortage against later FIFO demand.
 - Release notices require a preorder line for the released variant. Updated release fixtures to place orders before release.
 - The preorder and bulk status suites passed all 22 tests with 217 assertions.
+
+## KHQR verification and mixed-order returns
+
+- The existing minute scheduler checks expired KHQR orders. In Bakong mode, cancel only after all pending QRs return transaction not found. Hold stock on outages, quota failures, unknown responses or mismatches. After three inconclusive attempts spaced at least five minutes apart, alert staff to verify the bank. The attempt counter expires after a day.
+- Closed Bakong QRs on orders placed within 48 hours get up to two negative checks spaced at least 15 minutes apart, starting five minutes after expiry and closure. The scheduler reserves at most 20 of the shared 95 daily checks for this work. Checks are best effort under these limits. Review late and additional receipts against the bank before any manual refund. No automated money movement.
+- Deploy the API first. Until the staff UI is updated, manual confirmation with multiple QRs returns 422. The updated dialog submits payment_id with the note. No migration or extra scheduled task required.
+- Automatic cancellation rechecks pending status under lock. A completed physical return on a mixed order preserves access to its ebooks.

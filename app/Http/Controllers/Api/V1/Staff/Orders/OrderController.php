@@ -77,8 +77,8 @@ class OrderController extends Controller
     /** An admin confirms a KHQR payment seen elsewhere (e.g. the bank app). Note required; audit log via the status change. */
     public function markPaid(Request $request, int $order, KhqrPaymentService $payments): StaffOrderResource
     {
-        $data = $request->validate(['note' => ['required', 'string', 'min:3', 'max:500']]);
-        $payments->markPaidByStaff($this->find($order), $request->user(), trim($data['note']));
+        $data = $request->validate(['note' => ['required', 'string', 'min:3', 'max:500'], 'payment_id' => ['sometimes', 'integer', 'min:1']]);
+        $payments->markPaidByStaff($this->find($order), $request->user(), trim($data['note']), $data['payment_id'] ?? null);
 
         return new StaffOrderResource($this->find($order));
     }

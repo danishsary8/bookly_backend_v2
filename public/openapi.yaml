@@ -3272,7 +3272,7 @@ paths:
                 $ref: '#/components/schemas/UploadedMedia'
         '422': { $ref: '#/components/responses/Validation' }
   /staff/orders:
-    get: { tags: [Staff operations], summary: 'Orders (status, payment_method = cod|khqr, q = order number/customer, from, to); each order lists its payments (provider, status, amount, currency, reference, paid_at, how = bakong|test|staff, paid_after_cancel)', responses: { '200': { description: Orders } } }
+    get: { tags: [Staff operations], summary: 'Orders (status, payment_method = cod|khqr, q = order number/customer, from, to); each order lists its payments (provider, status, amount, currency, reference, paid_at, how = bakong|test|staff, paid_after_cancel, additional_payment)', responses: { '200': { description: Orders } } }
   /staff/orders/bulk-status:
     post:
       tags: [Staff operations]
@@ -3306,9 +3306,9 @@ paths:
   /staff/orders/{id}/mark-paid:
     post:
       tags: [Staff operations]
-      summary: '(admin) Mark a KHQR order waiting for payment as paid, e.g. after seeing the money in the bank app. Note required; audit log'
+      summary: 'Confirm a bank receipt for a pending KHQR order. Requires order management permission.'
       parameters: [ { $ref: '#/components/parameters/Id' } ]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { note: { type: string, minLength: 3, maxLength: 500 } } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [note], properties: { payment_id: { type: integer, minimum: 1, description: 'Required when more than one QR is pending' }, note: { type: string, minLength: 3, maxLength: 500 } } } } } }
       responses:
         '200': { description: 'Updated order (status paid, payments[].how = staff)' }
         '403': { $ref: '#/components/responses/Forbidden' }
