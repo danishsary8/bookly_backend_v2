@@ -952,3 +952,9 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Fix: on a refusal, the message is sent again without its link buttons (other buttons kept). The test fake now refuses link buttons the way Telegram does. Test: `ShopConnectTest::test_a_bad_website_address_still_gets_the_answer_through`.
 - Owner to check: `SHOP_URL` on Render must be the live website address (https://bookly-frontend-five.vercel.app).
 - Suite 1229/1229, Pint clean.
+
+## Bug hunt, backend (2026-12-18; branch `fix/bug-hunt-backend`)
+- Checked: full suite, Pint, routes and config load, `composer audit` (fixed on `chore/security-updates`), and a Larastan level-3 scan of `app/` and `routes/` (771 hits, almost all model-attribute and cast noise; every other kind read by hand).
+- Fixed: the staff "New order" Telegram alert always said "Payment: cash on delivery", also for orders already paid by KHQR (they are announced once paid). It now says "Payment: KHQR (paid), do not collect cash". Test: `OpsAlertsTest::test_a_khqr_order_alert_says_it_is_already_paid`.
+- Fixed on `fix/telegram-message-fallback` earlier today: a price-drop test that depended on row order.
+- Nothing else found that a person using the shop would hit.
