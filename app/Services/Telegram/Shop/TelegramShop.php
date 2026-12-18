@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Shop;
 
+use App\Models\Customer;
 use App\Services\Assistant\RulesEngine;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Cache;
@@ -20,7 +21,34 @@ class TelegramShop
     /** Questions about ebooks or audiobooks: those are sold on the website only. */
     private const DIGITAL_WORDS = '/\b(?:e-?books?|audio ?books?|kindle|pdf)\b|សៀវភៅអេឡិចត្រូនិក|សៀវភៅជាសំឡេង/iu';
 
-    public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards) {}
+    public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards, private readonly ConnectAccount $connect) {}
+
+    /** True when this chat asked to connect an account, so a contact it shares is meant for the shop. */
+    public function wantsContact(int $chatId): bool
+    {
+        return $this->connect->waiting(ShopChat::for($chatId));
+    }
+
+    /** "Share my phone number" after the shop asked for it. */
+    public function handleContact(array $message, int $updateId): void
+    {
+        if (! $this->firstTime($updateId)) {
+            return;
+        }
+        $chat = ShopChat::for((int) $message['chat']['id'], $message['from']['language_code'] ?? null);
+        $this->safely($chat, fn () => $this->connect->shared($chat, (int) $message['from']['id'], (array) $message['contact'], $this));
+    }
+
+    /** The linked active customer, or null after asking the chat to connect one. */
+    public function requireCustomer(ShopChat $chat): ?Customer
+    {
+        if (($customer = $chat->customer()) !== null) {
+            return $customer;
+        }
+        $this->connect->ask($chat);
+
+        return null;
+    }
 
     public function handleMessage(array $message, int $updateId): void
     {
@@ -53,6 +81,8 @@ class TelegramShop
         match ($this->menuButton($chat, $text)) {
             'search' => $chat->send($chat->t('search_prompt')),
             'ask' => $chat->send($chat->t('ask_prompt')),
+            'cart' => $this->cart($chat),
+            'orders' => $this->orders($chat),
             'best_sellers' => $this->browse($chat, __('assistant.chips.best_sellers', [], $chat->locale())),
             'new_arrivals' => $this->browse($chat, __('assistant.chips.new_arrivals', [], $chat->locale())),
             default => $this->browse($chat, $text),
@@ -71,8 +101,35 @@ class TelegramShop
             $verb === 'like' && $id !== null => $this->browse($chat, 'books like this', ['book_id' => $id]),
             default => null,
         };
+        if ($verb === 'add' && $id !== null) {
+            return $this->add($chat, $id);
+        }
 
         return null;
+    }
+
+    /** @return ?string the toast */
+    private function add(ShopChat $chat, int $variantId): ?string
+    {
+        if ($this->requireCustomer($chat) === null) {
+            return null;
+        }
+
+        return null;
+    }
+
+    private function cart(ShopChat $chat): void
+    {
+        if (($customer = $this->requireCustomer($chat)) === null) {
+            return;
+        }
+    }
+
+    private function orders(ShopChat $chat): void
+    {
+        if (($customer = $this->requireCustomer($chat)) === null) {
+            return;
+        }
     }
 
     /**

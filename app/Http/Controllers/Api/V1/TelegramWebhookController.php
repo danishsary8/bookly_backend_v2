@@ -81,6 +81,15 @@ class TelegramWebhookController extends Controller
         $chatId = (int) $message['chat']['id'];
 
         if (isset($message['contact'])) {
+            // A pending website link (sign-in, phone) always wins; otherwise the shop may have asked for the number.
+            $code = $this->links->codeForChat($chatId);
+            $pending = $code !== null && ($this->links->find($code)['status'] ?? null) === 'pending';
+            if (! $pending && app(TelegramShop::class)->wantsContact($chatId)) {
+                app(TelegramShop::class)->handleContact($message, (int) $request->input('update_id', -1));
+
+                return response()->noContent();
+            }
+
             return $this->sharedContact($chatId, (int) $message['from']['id'], $message['contact']);
         }
         $text = trim((string) ($message['text'] ?? ''));
