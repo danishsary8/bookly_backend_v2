@@ -919,12 +919,53 @@ Branch: `feature/smarter-helper-follow-ups`.
 - OpenAPI (`AssistantContext.book_id`, `filters.page`, intents) and `API.md` updated. Tests: 1157 total (new: AssistantFollowUpsTest 12). Pint clean.
 - New Khmer sentences (no_more, which_book, cancel_order, handoff, fact_more, "Show more" chip) need a native speaker's check.
 
+## Bug hunt, backend (2026-12-18; branch `fix/bug-hunt-backend`)
+- Checked: full suite, Pint, routes and config load, `composer audit` (fixed on `chore/security-updates`), and a Larastan level-3 scan of `app/` and `routes/` (771 hits, almost all model-attribute and cast noise; every other kind read by hand).
+- Fixed: the staff "New order" Telegram alert always said "Payment: cash on delivery", also for orders already paid by KHQR (they are announced once paid). It now says "Payment: KHQR (paid), do not collect cash". Test: `OpsAlertsTest::test_a_khqr_order_alert_says_it_is_already_paid`.
+- Fixed on `fix/telegram-message-fallback` earlier today: a price-drop test that depended on row order.
+- Nothing else found that a person using the shop would hit.
+
 ## Order fulfilment and preorder fixes
 
 - Staff actions and allowed status lists now exclude processing pending KHQR orders and shipping or delivering orders still waiting for stock. Single and bulk changes share the checks.
 - Cancellation removes waiting demand before restoring inventory. Checkout records partial backorders. Multi-book allocation checks each shortage against later FIFO demand.
 - Release notices require a preorder line for the released variant. Updated release fixtures to place orders before release.
 - The preorder and bulk status suites passed all 22 tests with 217 assertions.
+
+## Telegram shop: buy printed books in the Bookly bot (done on the backend, 2026-12-18)
+Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-telegram-shopping-design.md`, plan: `docs/superpowers/plans/2026-12-18-telegram-shopping.md`.
+- Private messages and button taps the old bot flows do not use now go to `App\Services\Telegram\Shop\TelegramShop`. A menu keyboard (search, best sellers, new arrivals, cart, my orders, ask) in English or Khmer (the customer's saved language, else Telegram's).
+- Search and questions use the same helper as the website (`RulesEngine`), with its context, so follow-ups work. Each physical book comes as a cover photo card with "Add to cart" and "More like this". Ebook and audiobook questions get a button to the website: the bot sells paperbacks and hardcovers only.
+- Connect: the cart, checkout and orders ask the chat to share its phone number; a verified customer with that number is linked (new column `customers.telegram_shop_chat_id`, unique: one account per chat, `/connect` switches) and gets a security email. A chat linked only through the website's order-updates link must still share its number before it can shop; disconnecting Telegram on the website ends both. Unknown numbers get a "Create an account" button.
+- Cart: the website cart, with ➖ ➕ ✖️ buttons that edit the message in place. Checkout: a saved address (added on the website), the totals (delivery, discount, arrival time), then cash on delivery or KHQR. A cart with an ebook offers to remove it or check out on the website.
+- KHQR: the QR is sent as a PNG photo (new dependency `bacon/bacon-qr-code`, GD); "I've paid" checks the payment (paid / minutes left / cancelled when the time ran out). "My orders" lists the last 5 with links and a "Pay with KHQR" button for unpaid KHQR orders.
+- Safety: every update is handled once (`update_id` cache); a Pay tap's idempotency key is `tg-{chat}-{message}`, so a double tap or a Telegram retry places one order; each Pay button carries the total it showed, so an old totals message after the cart changed shows the new totals instead of placing; a bug or a Bot API failure never makes the webhook fail (Telegram would retry forever).
+- New migrations `2026_12_18_000002_add_telegram_shop_chat_id_to_customers_table` and `2026_12_18_000001_add_source_to_orders_table` (`orders.source`: `telegram`, null = website; the API shows `website`). The Telegram "order placed" message now names KHQR for KHQR orders (it always said cash on delivery).
+- `GET /shop/features` adds `telegram_bot` (bot @username or null). OpenAPI and `API.md` updated.
+- **Operations:** after deploying, run `php artisan telegram:webhook` (or let start-up re-register it) so Telegram also sends button taps (`allowed_updates` now includes `callback_query`). Without it the buttons do nothing.
+- Tests: new `tests/Feature/Telegram/` (ShopMenu, ShopBrowse, ShopConnect, ShopCart, ShopCheckout, ShopKhqr, ShopOrders) plus a KHQR case in `TelegramOrderUpdatesTest`. Pint clean.
+- New Khmer sentences in `lang/km/telegram_shop.php` need a native speaker's check.
+
+## Telegram shop: shared phone number ignored (fixed, 2026-12-18)
+- Bug from the first live test: tapping "Share my phone number" got no answer. Telegram sends the shared number as a reply to the bot's message, and the support-reply reader (`SupportTelegram::receive`) claimed every reply in the staff chat. When `OPS_STAFF_CHAT_ID` is the owner's own chat with the bot, the number was swallowed.
+- Fix: only a reply to a mapped support message counts as a staff answer; anything else goes on to the bot. Test: `ShopConnectTest::test_a_number_shared_as_a_reply_in_the_staff_chat_still_connects`.
+- The bot no longer offers the "Ebooks only" follow-up button (it sells printed books only). Test: `ShopBrowseTest::test_follow_up_buttons_never_offer_ebooks`.
+- Kept as is: a number shared after a website sign-in link expired or was used still gets "link expired".
+- Suite 1228/1228, Pint clean.
+
+## Telegram shop: answers with a bad link button were lost (fixed, 2026-12-18)
+- Second live test: still no answer after sharing the number. When Telegram refuses a message (for example a link button whose address is empty or localhost because `SHOP_URL` is wrong), `ShopChat` only logged it, so the shopper saw nothing. The "no account" answer carries such a button.
+- Fix: on a refusal, the message is sent again without its link buttons (other buttons kept). The test fake now refuses link buttons the way Telegram does. Test: `ShopConnectTest::test_a_bad_website_address_still_gets_the_answer_through`.
+- Owner to check: `SHOP_URL` on Render must be the live website address (https://bookly-frontend-five.vercel.app).
+- Suite 1229/1229, Pint clean.
+
+## Telegram shop: fewer limits (done, 2026-12-18; branch `feature/telegram-shop-easier`)
+- **Create an account in the bot.** A shared number that no account holds gets **✨ Create my Bookly account**: a phone-only account (name from Telegram, number already proven by Telegram, chat connected), like a Telegram sign-up on the website. Nothing is made until the tap; a second tap makes nothing more. A number held by an unfinished or closed sign-up keeps the website link. Tests: `ShopSignUpTest`.
+- **Add a delivery address in the bot.** Checkout offers **➕ New address**: province buttons (all 25, which set the delivery fee), then the street address typed in one message (at least 8 characters, no `<>`); recipient and phone come from the account, the first address is the default, the website's 10-address limit holds. A menu button or command while typing cancels it. The totals follow at once. Tests: `ShopAddressTest`.
+- `/cart` and `/orders` commands; `php artisan telegram:webhook` also lists the commands in Telegram's menu (`setMyCommands`, English and Khmer; a failure there only warns).
+- A cart button on a line that is gone now redraws the cart (it only said "your cart has changed").
+- Owner check: a Khmer speaker should read the new `lang/km/telegram_shop.php` lines.
+- Suite 1243/1243, Pint clean.
 
 ## KHQR verification and mixed-order returns
 

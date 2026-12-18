@@ -174,7 +174,9 @@ class PriceDropAlertTest extends TestCase
                 && str_contains($mail->introLines[0], '$20.00 → $15.00')
                 && str_ends_with($mail->actionUrl, '/books/'.$this->book->id);
         });
-        $this->assertSame(['sent', 'cancelled', 'cancelled'], MarketingOutbox::orderBy('id')->pluck('status')->all());
+        // Rows are queued in no set order, so check each customer's row.
+        $statuses = MarketingOutbox::pluck('status', 'customer_id');
+        $this->assertSame(['sent', 'cancelled', 'cancelled'], [$statuses[$keeps->id], $statuses[$turnedOff->id], $statuses[$removed->id]]);
     }
 
     public function test_an_email_is_not_sent_when_the_price_went_back_up_before_sending(): void

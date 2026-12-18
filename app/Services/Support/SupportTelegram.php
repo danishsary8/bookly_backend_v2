@@ -37,13 +37,18 @@ class SupportTelegram
         if ($chat === '' || $chat !== (string) config('services.ops_alerts.staff_chat_id') || ! isset($message['reply_to_message']['message_id'])) {
             return false;
         }
+        // Only replies to a support message are staff answers. Anything else (a shared phone number, which Telegram
+        // sends as a reply to the bot's message, or a reply to an alert) is left for the bot when this is a private chat.
+        $mapping = DB::table('support_telegram_messages')->where('chat_id', $chat)->where('message_id', $message['reply_to_message']['message_id'])->first();
+        if (! $mapping) {
+            return false;
+        }
         $staff = StaffUser::where('support_telegram_user_id', $message['from']['id'] ?? 0)->where('is_active', true)->first();
         if (! $staff || ! $staff->hasPermission('support:manage') || ($message['from']['is_bot'] ?? false)) {
             return true;
         }
-        $mapping = DB::table('support_telegram_messages')->where('chat_id', $chat)->where('message_id', $message['reply_to_message']['message_id'])->first();
         $validation = Validator::make(['message' => $message['text'] ?? null], ['message' => ['required', 'string', 'max:2000', 'not_regex:/[<>]/']]);
-        if (! $mapping || $validation->fails() || $updateId < 0) {
+        if ($validation->fails() || $updateId < 0) {
             return true;
         }
         DB::transaction(function () use ($mapping, $message, $staff, $updateId) {

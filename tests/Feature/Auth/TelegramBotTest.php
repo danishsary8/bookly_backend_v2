@@ -257,10 +257,13 @@ class TelegramBotTest extends TestCase
         $this->linkStatus($key)->assertJsonPath('status', 'pending');
     }
 
-    public function test_other_messages_get_a_short_help_and_groups_are_ignored(): void
+    public function test_other_messages_go_to_the_shop_and_groups_are_ignored(): void
     {
-        $this->telegram(['text' => 'hello'])->assertOk()->assertJsonPath('text', fn (string $text) => str_contains($text, 'open me from the Bookly website'));
-        $this->telegram(['text' => '/start'])->assertOk()->assertJsonPath('text', fn (string $text) => str_contains($text, "I'm the Bookly bot"));
+        Http::fake(['api.telegram.org/bot123:bot-token/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
+
+        // Since the Telegram shop (2026-12-18) a plain "/start" opens the shop menu instead of a short help.
+        $this->telegram(['text' => '/start'])->assertNoContent();
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage') && str_contains($request['text'], "I'm the Bookly bot"));
         $this->telegram(['text' => 'hi', 'chat' => ['id' => -100, 'type' => 'group']])->assertNoContent();
     }
 
@@ -368,7 +371,7 @@ class TelegramBotTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'https://api.telegram.org/bot123:bot-token/setWebhook'
             && $request['url'] === 'https://bookly-api.example.com/api/v1/telegram/webhook'
             && $request['secret_token'] === app(TelegramBot::class)->webhookSecret()
-            && $request['allowed_updates'] === ['message']);
+            && $request['allowed_updates'] === ['message', 'callback_query']);
     }
 
     public function test_a_failed_webhook_setup_is_reported(): void

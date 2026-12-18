@@ -11,7 +11,7 @@ use Throwable;
 /**
  * The Bookly bot on Telegram's free Bot API (core.telegram.org/bots/api). Customers open it from the website
  * with a one-time link and tap "Share my phone number"; Telegram then tells our webhook their own, proven
- * number. Replies go back in the webhook's answer, so the only calls we make are setWebhook and getMe.
+ * number. The Telegram shop (App\Services\Telegram\Shop) replies with Bot API calls made during the webhook request.
  */
 class TelegramBot
 {
@@ -58,8 +58,21 @@ class TelegramBot
         $this->call('setWebhook', [
             'url' => $this->webhookUrl($base),
             'secret_token' => $this->webhookSecret(),
-            'allowed_updates' => ['message'],
+            'allowed_updates' => ['message', 'callback_query'],
         ]);
+    }
+
+    /** The commands Telegram lists in the bot's menu, in English (the default) and Khmer. */
+    public function registerCommands(): void
+    {
+        foreach ([null, 'km'] as $language) {
+            $locale = $language ?? 'en';
+            $this->call('setMyCommands', array_filter([
+                'commands' => array_map(fn (string $command) => ['command' => $command, 'description' => __('telegram_shop.commands.'.$command, [], $locale)],
+                    ['start', 'cart', 'orders', 'connect', 'help']),
+                'language_code' => $language,
+            ]));
+        }
     }
 
     /**
@@ -101,6 +114,29 @@ class TelegramBot
                 ->post(rtrim((string) config('services.telegram_bot.url'), '/').'/bot'.config('services.telegram_bot.token').'/'.$method, $params);
         } catch (Throwable $e) {
             // The request address holds the token; never let it reach logs or Sentry.
+            throw TelegramBotProblem::unreachable($method, str_replace((string) config('services.telegram_bot.token'), '***', $e->getMessage()));
+        }
+        if ($response->json('ok') !== true) {
+            throw TelegramBotProblem::refused($method, (string) ($response->json('description') ?? 'HTTP '.$response->status()));
+        }
+
+        return $response->json('result');
+    }
+
+    /**
+     * A Bot API call that sends a file (multipart), e.g. the KHQR image for sendPhoto.
+     *
+     * @return array<string, mixed> Telegram's `result`
+     *
+     * @throws TelegramBotProblem
+     */
+    public function upload(string $method, array $params, string $field, string $bytes, string $filename): mixed
+    {
+        $fields = array_map(fn ($value) => is_array($value) ? json_encode($value) : (string) $value, $params);
+        try {
+            $response = Http::timeout(20)->attach($field, $bytes, $filename)
+                ->post(rtrim((string) config('services.telegram_bot.url'), '/').'/bot'.config('services.telegram_bot.token').'/'.$method, $fields);
+        } catch (Throwable $e) {
             throw TelegramBotProblem::unreachable($method, str_replace((string) config('services.telegram_bot.token'), '***', $e->getMessage()));
         }
         if ($response->json('ok') !== true) {
