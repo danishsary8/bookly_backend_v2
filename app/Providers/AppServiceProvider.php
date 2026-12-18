@@ -145,6 +145,8 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(20)->by($user ? 'assistant|'.get_class($user).'|'.$user->getKey() : 'assistant|ip|'.$request->ip());
         });
         RateLimiter::for('support-messages', fn (Request $request) => Limit::perMinute(20)->by('support-write|'.get_class($request->user()).'|'.$request->user()->id));
+        // Search-box suggestions fire on every typing pause, so they get more room than full searches.
+        RateLimiter::for('suggest', fn (Request $request) => Limit::perMinute(120)->by('suggest|'.$request->ip()));
         RateLimiter::for('catalog', fn (Request $request) => $request->filled('q')
             ? Limit::perMinute(60)->by('catalog-search|'.$request->ip())
             : Limit::perMinute(120)->by('catalog-browse|'.$request->ip()));

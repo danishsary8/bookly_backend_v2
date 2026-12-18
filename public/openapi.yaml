@@ -101,13 +101,61 @@ components:
   schemas:
     AssistantResponse:
       type: object
-      required: [intent, text, link, books, handoff]
+      required: [intent, text, link, books, handoff, context, suggestions, notice]
       properties:
-        intent: { type: string }
+        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), book (one fact about one book: author, price or stock; link /books/{id}), order, faq, delivery, unknown' }
         text: { type: string }
         link: { type: string, nullable: true }
         books: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BookCard' } }
         handoff: { type: boolean }
+        context: { allOf: [{ $ref: '#/components/schemas/AssistantContext' }], nullable: true, description: 'Book filters used (books and author answers); send back with the next question.' }
+        suggestions: { type: array, maxItems: 4, items: { type: string }, description: 'Follow-up questions in the request language; each one can be sent as a question.' }
+        notice: { type: string, nullable: true, description: 'Why the books differ from what was asked (similar spelling, or text dropped and filters kept).' }
+    AssistantContext:
+      type: object
+      properties:
+        filters:
+          type: object
+          properties:
+            q: { type: string, maxLength: 200 }
+            category_id: { type: integer }
+            author_id: { type: integer }
+            max_price: { type: string, description: 'Dollars, 2 decimals, 0-100000' }
+            language: { type: string, enum: [Khmer, English] }
+            format: { type: string, enum: [paperback, hardcover, audiobook] }
+            has_ebook: { type: integer, enum: [1] }
+            sort: { type: string, enum: [best_selling, newest, price_asc, rating] }
+            level: { type: string, pattern: '^[ABC][12]$' }
+            school_grade: { type: integer, minimum: 1, maximum: 12 }
+            age: { type: integer, minimum: 0, maximum: 18 }
+    SearchSuggestions:
+      type: object
+      required: [query, books, authors, categories, series, did_you_mean, trending]
+      properties:
+        query: { type: string }
+        books: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BookCard' } }
+        authors:
+          type: array
+          maxItems: 4
+          items: { type: object, required: [id, name, books_count], properties: { id: { type: integer }, name: { type: string }, books_count: { type: integer } } }
+        categories:
+          type: array
+          maxItems: 6
+          items: { type: object, required: [id, name, slug], properties: { id: { type: integer }, name: { type: string }, slug: { type: string } } }
+        series:
+          type: array
+          maxItems: 4
+          items: { type: object, required: [id, name], properties: { id: { type: integer }, name: { type: string } } }
+        did_you_mean: { type: string, nullable: true }
+        trending: { type: array, items: { type: string } }
+    SearchInsightRow:
+      type: object
+      required: [term, searches, last_results, last_searched_at]
+      properties:
+        term: { type: string }
+        searches: { type: integer }
+        last_results: { type: integer }
+        last_searched_at: { type: string, format: date-time, nullable: true }
     AssistantFaq:
       type: object
       required: [id, question_en, question_km, answer_en, answer_km, keywords, is_active, hits]
@@ -628,7 +676,7 @@ components:
         low_stock_remaining: { type: integer, nullable: true, description: 'Remaining copies of the cheapest active format when physical, released and between 1 and shop.low_stock_badge; otherwise null.' }
         offer: { $ref: '#/components/schemas/BookOffer' }
         series_order: { type: integer, nullable: true }
-        recommendation_reason: { type: string, nullable: true, enum: [similar], description: 'Optional reason why this book was recommended, e.g. "similar" for semantic theme match.' }
+        recommendation_reason: { type: string, nullable: true, enum: [series, similar, also_bought, same_author, same_category, popular], description: 'On related-book cards (GET /books/{id}/related): why the book is listed. "similar" is the AI meaning match.' }
         match: { type: string, nullable: true, enum: [meaning], description: 'Optional match type in search, e.g. "meaning" for books matched semantically by topic.' }
     OfferReportRow:
       type: object
@@ -1070,7 +1118,8 @@ paths:
       tags: [Public]
       security: []
       summary: Ask the local automatic assistant (optional customer token for own orders)
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 300 } } } } } }
+      description: 'Send back the previous answer''s `context` so follow-ups ("cheaper ones", "in Khmer", "ebooks only") refine the last book search. The context is untrusted: unknown keys and bad values are dropped; a non-object is ignored.'
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 300 }, context: { $ref: '#/components/schemas/AssistantContext' } } } } } }
       responses:
         '200': { description: Answer, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AssistantResponse' } } } } } }
         '422': { $ref: '#/components/responses/Validation' }
@@ -1899,6 +1948,31 @@ paths:
                 type: object
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/BookCard' } }
+  /search/suggest:
+    get:
+      tags: [Public]
+      summary: Header search box suggestions while typing
+      description: |
+        Matching books (up to 5), authors with visible books, categories and series (up to 4 each). When no book or
+        author matches, the typo-tolerant search fills `books` and `did_you_mean` is the typed text with each misspelt
+        word swapped for the nearest word in those books. An empty `q` returns `trending` searches (3+ counted searches
+        in 30 days whose last search found books) and the 6 categories with most visible books. Cached 60 seconds;
+        not counted as a search (only page 1 of `GET /books?q=` is). Throttle `suggest`: 120 per minute per IP.
+      security: []
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+      responses:
+        '200':
+          description: Grouped suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/SearchSuggestions' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '429': { description: Too many requests }
   /books/{id}/reviews:
     get:
       tags: [Public]
@@ -3404,6 +3478,30 @@ paths:
   /staff/exchange-rates:
     get: { tags: [Admin], summary: '(admin) USD->KHR rate history', responses: { '200': { description: Rates } } }
     post: { tags: [Admin], summary: '(admin) Set a rate (rate, effective_at?)', responses: { '201': { description: Created } } }
+  /staff/search-insights:
+    get:
+      tags: [Staff]
+      summary: Most searched terms and searches that found no books
+      description: 'Needs `catalog:view`. 20 rows each, from page 1 of `GET /books?q=` searches in the last `days` (1-90, default 30). One count per IP hash per term per day; only the normalized text is stored, never emails or phone numbers.'
+      parameters:
+        - { name: days, in: query, schema: { type: integer, minimum: 1, maximum: 90, default: 30 } }
+      responses:
+        '200':
+          description: Search insights
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [days, top, no_results]
+                    properties:
+                      days: { type: integer }
+                      top: { type: array, items: { $ref: '#/components/schemas/SearchInsightRow' } }
+                      no_results: { type: array, items: { $ref: '#/components/schemas/SearchInsightRow' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /staff/audit-logs:
     get:
       tags: [Admin]

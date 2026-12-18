@@ -15,6 +15,9 @@ class AssistantController extends Controller
         $user = $request->user('sanctum');
         $customer = $user instanceof Customer && $user->tokenCan('customer') ? $user : null;
 
-        return response()->json(['data' => $engine->answer($input['question'], $customer)])->header('Cache-Control', 'private, no-store');
+        // The previous answer's `context`, echoed back by the client; anything that is not an object is ignored.
+        $context = $request->input('context');
+
+        return response()->json(['data' => $engine->answer($input['question'], $customer, is_array($context) ? $context : [])])->header('Cache-Control', 'private, no-store');
     }
 }

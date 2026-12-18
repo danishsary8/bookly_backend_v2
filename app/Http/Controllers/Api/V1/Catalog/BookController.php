@@ -12,6 +12,7 @@ use App\Models\BookVariant;
 use App\Models\Category;
 use App\Services\AI\SemanticSearchService;
 use App\Services\Catalog\RecommendationService;
+use App\Services\Catalog\SearchLog;
 use App\Services\Offers\OfferService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -178,6 +179,12 @@ class BookController extends Controller
             }
         }
 
+        // Count real searches (page 1 of a routed request) for trending and staff insights; the helper bot's internal
+        // calls have no route and the header box uses /search/suggest, so half-typed words are not counted.
+        if ($term !== '' && $request->route() !== null && (int) $request->input('page', 1) === 1) {
+            app(SearchLog::class)->record($term, $books->total(), $request->ip());
+        }
+
         $collection = BookResource::collection($books);
         if ($request->boolean('facets')) {
             $collection->additional(['facets' => $this->facets($filter($this->catalogQuery()->when($term !== '', fn (Builder $q) => $q->search($term))))]);
@@ -230,18 +237,14 @@ class BookController extends Controller
         $targetBook = Book::query()->visible()->findOrFail($book);
         $limit = max(1, min(12, (int) $request->query('limit', 6)));
 
-        $results = $recommender->getRecommendedIdsForBook($targetBook, $limit);
-        $books = $this->catalogQuery()->whereIn('books.id', $results)->get();
+        // Each related book says why it is there (series, similar, also_bought, same_author, same_category, popular).
+        $results = $recommender->getRecommendationsForBook($targetBook, $limit);
+        $books = $this->catalogQuery()->whereIn('books.id', array_column($results, 'id'))->get()->keyBy('id');
 
-        $similarIds = config('shop.ai_similar_enabled')
-            ? $recommender->querySemanticSimilarBookIds($targetBook, [$targetBook->id], 6)
-            : [];
-        $similarLookup = array_flip($similarIds);
-
-        $ordered = collect($results)->map(function ($id) use ($books, $similarLookup) {
-            $b = $books->firstWhere('id', $id);
-            if ($b && isset($similarLookup[$id])) {
-                $b->recommendation_reason = 'similar';
+        $ordered = collect($results)->map(function (array $item) use ($books) {
+            $b = $books->get($item['id']);
+            if ($b) {
+                $b->recommendation_reason = $item['reason'];
             }
 
             return $b;
