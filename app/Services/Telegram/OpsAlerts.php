@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram;
 
+use App\Enums\PaymentMethod;
 use App\Models\BookVariant;
 use App\Models\Order;
 use App\Models\Review;
@@ -60,7 +61,7 @@ class OpsAlerts
             $pin,
             $note,
             $order->free_gift ? 'Include: '.$order->free_gift['name_en'].' ×'.$order->free_gift['quantity'] : null,
-            'Payment: cash on delivery',
+            $order->payment_method === PaymentMethod::Khqr ? 'Payment: KHQR (paid), do not collect cash' : 'Payment: cash on delivery',
             $shop !== '' ? "Open: {$shop}/admin/orders/{$order->id}" : null,
         ])), staff: true);
     }
