@@ -9,7 +9,10 @@ class BookQueryParser
     private const KHMER_DIGITS = ['០' => '0', '១' => '1', '២' => '2', '៣' => '3', '៤' => '4', '៥' => '5', '៦' => '6', '៧' => '7', '៨' => '8', '៩' => '9'];
 
     /** Filters the helper keeps between messages, in this order (see sanitize). */
-    private const CONTEXT_KEYS = ['q', 'category_id', 'author_id', 'max_price', 'language', 'format', 'has_ebook', 'sort', 'level', 'school_grade', 'age'];
+    private const CONTEXT_KEYS = ['q', 'category_id', 'author_id', 'max_price', 'language', 'format', 'has_ebook', 'sort', 'level', 'school_grade', 'age', 'page'];
+
+    /** "show more": the next page of the same search, up to this page. */
+    public const MAX_PAGE = 20;
 
     /** "for a 10 year old", "my 7-year-old", "age 12", "អាយុ ៨ ឆ្នាំ" (after normalising: hyphens are spaces, digits ASCII). */
     private const AGE = '/\\b(\\d{1,2})\\s*(?:years?|yrs?|yo)(?:\\s*olds?)?\\b|\\bages?\\s*(\\d{1,2})\\b|អាយុ\\s*(\\d{1,2})(?:\\s*ឆ្នាំ)?/u';
@@ -27,9 +30,10 @@ class BookQueryParser
         'format' => '/\b(?:e ?books?|paperbacks?|hardcovers?|audiobooks?)\b|សៀវភៅអេឡិចត្រូនិក/u',
         'sort' => '/\b(?:newest|latest|new ones|new arrivals?|best ?sellers?|best selling|popular|top rated|highest rated|best rated|highly rated|cheapest|lowest price)\b|សៀវភៅថ្មី|លក់ដាច់|ពេញនិយម|ថ្មី/u',
         'age' => self::AGE,
+        'more' => '/\b(?:show more|more please|more|next page|next|others|other ones|anything else)\b|បន្ថែមទៀត|បន្ថែម|ទៀត/u',
     ];
 
-    private const FILLER = '/\b(?:only|ones?|those|these|them|please|some|any|books?|me|show|give|and|also|what|how|about|with|in|the|a|an|just|instead|more|even|now|ok|okay|one|i|want|need|but|for|my|a)\b|សូម|ចុះ|វិញ|សៀវភៅ|តែ|ខ្លះ|\$/u';
+    private const FILLER = '/\b(?:only|ones?|those|these|them|please|some|any|books?|me|show|give|and|also|what|how|about|with|in|the|a|an|just|instead|more|even|now|ok|okay|one|i|want|need|but|for|my|a)\b|សូម|ចុះ|វិញ|បង្ហាញ|សៀវភៅ|តែ|ខ្លះ|\$/u';
 
     /**
      * The last search's filters changed by a follow-up such as "cheaper ones", "in Khmer" or "ebooks only", or null
@@ -66,6 +70,12 @@ class BookQueryParser
             unset($previous['has_ebook']);
         }
         $merged = array_merge($previous, $parsed);
+        // "show more" turns the page; any other refinement is a changed search, so it starts again at page 1.
+        if (isset($hits['more'])) {
+            $merged['page'] = min(self::MAX_PAGE, (int) ($previous['page'] ?? 1) + 1);
+        } else {
+            unset($merged['page']);
+        }
         if (isset($hits['cheaper']) && ! isset($parsed['max_price'])) {
             $merged['max_price'] = isset($previous['max_price'])
                 ? number_format(floor((float) $previous['max_price'] * 70) / 100, 2, '.', '')
@@ -102,6 +112,7 @@ class BookQueryParser
                 'sort' => in_array($value, ['best_selling', 'newest', 'price_asc', 'rating'], true) ? $value : null,
                 'level' => is_string($value) && preg_match('/^[ABC][12]$/', $value) ? $value : null,
                 'school_grade' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 12]]) ?: null,
+                'page' => filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => self::MAX_PAGE]]) ?: null,
                 'age' => ($age = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 18]])) === false ? null : $age,
             };
             if ($value !== null) {
@@ -110,6 +121,16 @@ class BookQueryParser
         }
 
         return $clean;
+    }
+
+    /** A book id sent back in the context ("who wrote it"): a positive integer, or null. Visibility is checked by the caller. */
+    public static function bookId(mixed $value): ?int
+    {
+        if (is_array($value) || is_object($value) || $value === null) {
+            return null;
+        }
+
+        return filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
     }
 
     /** Parse only filters supported by the existing catalogue endpoint. */
@@ -177,7 +198,7 @@ class BookQueryParser
             $text = preg_replace(self::GIFT_FOR, ' ', str_replace($match[0], ' ', $text));
         }
         // Request words, not what to look for ("can you show me some books about space"). "of" and "and" stay: titles use them.
-        $text = preg_replace('/\b(?:find|search|show|me|for|books|book|please|a|an|the|recommend|some|good|about|on|i|want|need|looking|can|could|you|do|have|has|any|get|give|is|are|there|something|anything|novel|novels|read|my)\b|អំពី/u', ' ', $text);
+        $text = preg_replace('/\b(?:find|search|show|me|for|books|book|please|a|an|the|recommend|some|good|about|on|i|want|need|looking|can|could|you|do|have|has|any|get|give|is|are|there|something|anything|novel|novels|read|my|available|availability|sell|sold|someone|somebody)\b|អំពី/u', ' ', $text);
         if (preg_match('/\b(?:cheap|cheapest|budget|affordable|inexpensive|lowest price|low price)\b/u', $text, $match)) {
             $filters['sort'] = 'price_asc';
             $text = str_replace($match[0], ' ', $text);

@@ -121,7 +121,9 @@ class BookController extends Controller
                 ->where('stock_quantity', '>', 0)
                 ->orWhereIn('format', [BookFormat::Ebook->value, BookFormat::Audiobook->value]))));
 
-        $page = function (Builder $query, callable $byRelevance) use ($sort, $filters) {
+        // The page comes from this request, not the global one, so a request built in code (the shop helper's "show more") pages too.
+        $pageNumber = filter_var($request->input('page'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 1;
+        $page = function (Builder $query, callable $byRelevance) use ($sort, $filters, $pageNumber) {
             $priceSort = isset($filters['format']) || ($filters['has_ebook'] ?? false)
                 ? BookVariant::query()->selectRaw('MIN(price_usd)')->whereColumn('book_id', 'books.id')->where('is_active', true)->where('format', $filters['format'] ?? 'ebook')
                 : 'min_price';
@@ -138,7 +140,7 @@ class BookController extends Controller
                 default => $query->latest(),
             };
 
-            return $query->orderByDesc('books.id')->paginate($filters['per_page'] ?? 20)->withQueryString();
+            return $query->orderByDesc('books.id')->paginate($filters['per_page'] ?? 20, ['*'], 'page', $pageNumber)->withQueryString();
         };
 
         $books = $page(

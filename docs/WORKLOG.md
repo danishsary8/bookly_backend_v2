@@ -909,3 +909,13 @@ Branch: `claude/blissful-ramanujan-kg733a` (work branch from the cloud session; 
     - Understands cheap/cheapest (price order), top rated, an age (`age` filter) and gifts or "something to read" (best sellers).
     - New intent `book` answers "who wrote X", "how much is X" and "is X in stock" from the catalogue (only when every asked word is in the title; shop topics like delivery are left to the shop answers).
   - Tests: 1145 total (new: SearchSynonymsTest 3, AssistantBookQuestionsTest 10, plus prune and filler cases).
+
+## Helper follow-ups: "it", "show more", cancel and talk to a person (done, 2026-12-18)
+Branch: `feature/smarter-helper-follow-ups`.
+- Found by asking the helper real follow-ups: "who wrote it" after "who wrote dune" answered about the book "Make It Stick" ("it" was searched as a title); "show more" and "more" were searched as words; "cancel my order", "talk to a human", "are ebooks available" and "is the shop open" got the "I don't know" answer.
+- `book` and `similar` answers now return `context.book_id`. "Who wrote it", "is it in stock", "how much is this book", "tell me more", "books like this", "more by this author" and "more by frank herbert" use it. With no earlier book (or a hidden, unknown or bad id) the helper asks which book (intent `clarify`) instead of guessing.
+- "Show more" / "more" / "next" (and Khmer "បន្ថែមទៀត") pages through the same search (`filters.page`, max 20). The "Show more" chip appears only when there is a next page; past the end the helper says that is all it found. `GET /books` now reads the page from its own request, so a request built in code pages too (no change for normal callers).
+- New intents: `cancel_order` (how to cancel, link My orders) and `handoff` (asks for a person: shows the "Talk to a person about this" button, not logged as unanswered). "Are ebooks available" lists ebooks; "how do i read ebooks on my phone" still gives the ebook help; opening-hours questions give the contact answer. "A gift for someone" no longer searches for "someone".
+- OpenAPI (`AssistantContext.book_id`, `filters.page`, intents) and `API.md` updated. Tests: 1157 total (new: AssistantFollowUpsTest 12). Pint clean.
+- New Khmer sentences (no_more, which_book, cancel_order, handoff, fact_more, "Show more" chip) need a native speaker's check.
+
