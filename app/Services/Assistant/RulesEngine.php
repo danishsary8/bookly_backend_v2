@@ -23,6 +23,12 @@ class RulesEngine implements AssistantEngine
     public function __construct(private readonly QuestionText $text, private readonly BookQueryParser $parser) {}
 
     /** Chips offered after answers that are not a book list (each one is a question this engine understands). */
+    /** "it", "this one", "that book": the book from the last answer (context book_id). */
+    private const POINTER = '/^(?:it|this|that|them|these|those|this book|that book|this one|that one|the book|the one)$/u';
+
+    /** Asking for a person: a verb and someone to talk to, so "a book for someone" is not a handoff. */
+    private const HANDOFF = '/\b(?:talk|speak|chat|connect me)\s+(?:to|with)\s+(?:a\s+|an\s+|your\s+)?(?:human|person|someone|somebody|staff|agent|representative|real person|team)\b|\breal (?:person|human)\b|\bcustomer (?:service|support|care)\b|\blive (?:agent|chat)\b|និយាយជាមួយ(?:មនុស្ស|បុគ្គលិក)/u';
+
     private const STARTER_CHIPS = ['best_sellers', 'new_arrivals', 'delivery', 'track_order'];
 
     public function answer(string $question, ?Customer $customer, array $context = []): array
@@ -31,12 +37,19 @@ class RulesEngine implements AssistantEngine
         if (($refined = $this->parser->parseRefinement($question, (array) ($context['filters'] ?? []))) !== null) {
             return $this->books($refined);
         }
+        $lastBookId = BookQueryParser::bookId($context['book_id'] ?? null);
+        if ($this->matches($normalized, ['cancel', 'បោះបង់']) && $this->matches($normalized, ['order', 'orders', 'ការបញ្ជាទិញ'])) {
+            return $this->result('cancel_order', __('assistant.cancel_order'), '/account/orders');
+        }
+        if (preg_match(self::HANDOFF, $normalized)) {
+            return $this->result('handoff', __('assistant.handoff'), handoff: true);
+        }
         if (! $this->matches($normalized, ['cancel', 'return', 'rate', 'បោះបង់', 'ត្រឡប់', 'វាយតម្លៃ'])
             && ($this->matches($normalized, ['order status', 'my order', 'where is my order', 'track order', 'ការបញ្ជាទិញ', 'តាមដាន'])
                 || ($this->matches($normalized, ['order']) && $this->matches($normalized, ['status', 'where', 'track'])))) {
             return $this->order($question, $customer);
         }
-        if (($answer = $this->byAuthor($normalized)) !== null || ($answer = $this->similarTo($normalized)) !== null || ($answer = $this->bookFact($normalized)) !== null) {
+        if (($answer = $this->byAuthor($normalized, $lastBookId)) !== null || ($answer = $this->similarTo($normalized, $lastBookId)) !== null || ($answer = $this->bookFact($normalized, $lastBookId)) !== null) {
             return $answer;
         }
         foreach (AssistantFaq::where('is_active', true)->cursor() as $faq) {
@@ -49,9 +62,9 @@ class RulesEngine implements AssistantEngine
                 }
             }
         }
-        if (($this->matches($normalized, ['search', 'find', 'manga', 'comics', 'grade', 'english file', 'under', 'below', 'best seller', 'best sellers', 'bestseller', 'bestsellers', 'popular', 'new arrival', 'new arrivals', 'recommend', 'cheap', 'cheapest', 'top rated', 'highest rated', 'best rated', 'year old', 'years old', 'gift', 'gifts', 'present', 'something to read', 'what should i read', 'what to read', 'អាយុ', 'កាដូ', 'អំណោយ', 'ស្វែងរក', 'ថ្នាក់ទី', 'ក្រោម', 'លក់ដាច់', 'ពេញនិយម', 'ណែនាំ'])
+        if (($this->matches($normalized, ['search', 'find', 'manga', 'comics', 'grade', 'english file', 'under', 'below', 'best seller', 'best sellers', 'bestseller', 'bestsellers', 'popular', 'new arrival', 'new arrivals', 'recommend', 'ebooks', 'e books', 'audiobooks', 'cheap', 'cheapest', 'top rated', 'highest rated', 'best rated', 'year old', 'years old', 'gift', 'gifts', 'present', 'something to read', 'what should i read', 'what to read', 'អាយុ', 'កាដូ', 'អំណោយ', 'ស្វែងរក', 'ថ្នាក់ទី', 'ក្រោម', 'លក់ដាច់', 'ពេញនិយម', 'ណែនាំ'])
                 || preg_match('/\b[abc][12]\b/u', $normalized))
-            && ! $this->matches($normalized, ['read ebook', 'ebook help', 'download', 'device', 'អានសៀវភៅ', 'ឧបករណ៍'])) {
+            && ! $this->matches($normalized, ['read ebook', 'read ebooks', 'ebook help', 'download', 'device', 'my phone', 'on my phone', 'how do i read', 'how to read', 'អានសៀវភៅ', 'ឧបករណ៍'])) {
             return $this->booksFor($this->text->redact($question));
         }
         if ($this->matches($normalized, ['deliver', 'delivery', 'shipping', 'ដឹកជញ្ជូន'])) {
@@ -72,10 +85,10 @@ class RulesEngine implements AssistantEngine
             'credit' => [['store credit', 'wallet', 'referral', 'refer a friend', 'ឥណទានហាង', 'ណែនាំមិត្តភក្តិ'], '/account'],
             'payment' => [['payment', 'pay', 'khqr', 'bakong', 'cash on delivery', 'ទូទាត់', 'បង់ប្រាក់'], '/checkout'],
             'returns' => [['return', 'refund', 'ត្រឡប់', 'បង្វិលប្រាក់'], '/returns-policy'],
-            'ebook' => [['ebook', 'read online', 'download', 'device', 'អេឡិចត្រូនិក', 'ឧបករណ៍'], '/account/ebooks'],
+            'ebook' => [['ebook', 'ebooks', 'read online', 'download', 'device', 'អេឡិចត្រូនិក', 'ឧបករណ៍'], '/account/ebooks'],
             'register' => [['create account', 'create an account', 'register', 'sign up', 'បង្កើតគណនី', 'ចុះឈ្មោះ'], '/register'],
             'account' => [['password', 'account', 'session', 'ពាក្យសម្ងាត់', 'គណនី'], '/account/security'],
-            'contact' => [['contact', 'hours', 'open time', 'ទំនាក់ទំនង', 'ម៉ោង'], '/contact'],
+            'contact' => [['contact', 'hours', 'open time', 'are you open', 'shop open', 'store open', 'open today', 'open now', 'opening time', 'closing time', 'what time do you open', 'what time do you close', 'ម៉ោងបើក', 'ទំនាក់ទំនង', 'ម៉ោង'], '/contact'],
             'thanks' => [['thank', 'thanks', 'អរគុណ'], null],
             'greeting' => [['hello', 'hi', 'hey', 'សួស្តី', 'ជំរាបសួរ'], null],
         ] as $intent => [$keywords, $link]) {
@@ -137,18 +150,20 @@ class RulesEngine implements AssistantEngine
     private function books(array $filters, string $intent = 'books', ?string $text = null, string $link = '/books'): array
     {
         $requested = BookQueryParser::sanitize($filters);
+        $page = (int) ($requested['page'] ?? 1);
         $data = $this->search($requested);
         $notice = ! empty($data['search']['typo_tolerant']) ? __('assistant.notice_typo') : null;
-        if ($data['data'] === [] && isset($requested['q'])) {
+        if ($data['data'] === [] && isset($requested['q']) && $page === 1) {
             $broader = $requested;
             unset($broader['q']);
             $data = $this->search($broader !== [] ? $broader : ['sort' => 'best_selling']);
             $notice = $data['data'] !== [] ? __('assistant.notice_broadened') : null;
         }
 
-        $text ??= $data['data'] === [] ? __('assistant.books_none') : __('assistant.books');
+        $text ??= $data['data'] === [] ? __($page > 1 ? 'assistant.no_more' : 'assistant.books_none') : __('assistant.books');
+        $more = (int) ($data['meta']['last_page'] ?? 1) > $page && $page < BookQueryParser::MAX_PAGE;
 
-        return $this->result($intent, $text, $link, $data['data'], context: ['filters' => $requested], suggestions: $this->refinementChips($requested), notice: $notice);
+        return $this->result($intent, $text, $link, $data['data'], context: ['filters' => $requested], suggestions: $this->refinementChips($requested, $more), notice: $notice);
     }
 
     /**
@@ -188,10 +203,19 @@ class RulesEngine implements AssistantEngine
      * One fact about one book: "who wrote Dune", "how much is The Hobbit", "is Dune in stock". The title is searched
      * like any book search (typo tolerant); nothing found means this is not that kind of question.
      */
-    private function bookFact(string $normalized): ?array
+    private function bookFact(string $normalized, ?int $lastBookId = null): ?array
     {
+        if (preg_match('/^(?:tell me (?:more )?about (?:it|this|that|this book|that book|this one|that one)|tell me more|more (?:info|information|details)(?: (?:about|on) (?:it|this|that|this book|that book))?|more about (?:it|this|that|this book|that book|this one))$/u', $normalized)) {
+            $last = $this->lastBook($lastBookId);
+            if ($last === null) {
+                return $this->result('clarify', __('assistant.which_book'));
+            }
+            $book = BookResource::make($last)->response(request())->getData(true)['data'];
+
+            return $this->result('book', __('assistant.fact_more', ['title' => $book['title']]), '/books/'.$book['id'], [$book], context: ['book_id' => (int) $book['id']]);
+        }
         $patterns = [
-            'author' => ['/^(?:who (?:wrote|is the (?:author|writer) of)|(?:the )?(?:author|writer) of) (.+)$/u', '/^(?:អ្នកណា(?:ជា)?(?:អ្នក)?(?:សរសេរ|និពន្ធ)|អ្នកនិពន្ធ(?:នៃ|របស់)?)\s*(.+)$/u'],
+            'author' => ['/^(?:who (?:is|s) the (?:author|writer)|who wrote|who is it by)$/u', '/^(?:who (?:wrote|is the (?:author|writer) of)|(?:the )?(?:author|writer) of) (.+)$/u', '/^(?:អ្នកណា(?:ជា)?(?:អ្នក)?(?:សរសេរ|និពន្ធ)|អ្នកនិពន្ធ(?:នៃ|របស់)?)\s*(.+)$/u'],
             'price' => ['/^(?:how much (?:is|are|does|for)|what (?:is|s) the price (?:of|for)|(?:the )?price (?:of|for)|cost of) (.+?)(?: cost)?$/u', '/^តម្លៃ(?:សៀវភៅ)?\s*(.+?)(?:\s*ប៉ុន្មាន)?$/u'],
             'stock' => ['/^(?:is|are) (.+?) (?:in stock|available)$/u', '/^(?:do you have|have you got) (.+?) in stock$/u', '/^(.+?)\s*(?:មានក្នុងស្តុកទេ|មានលក់ទេ|នៅមានទេ)$/u'],
         ];
@@ -200,13 +224,21 @@ class RulesEngine implements AssistantEngine
                 if (! preg_match($regex, $normalized, $match)) {
                     continue;
                 }
-                $title = trim(preg_replace('/^(?:the book|book|សៀវភៅ)\s+/u', '', trim($match[1])));
-                if (mb_strlen($title) < 2 || $this->isShopTopic($title)) {
-                    return null;
-                }
-                $book = $this->search(['q' => $title, 'per_page' => 1])['data'][0] ?? null;
-                if ($book === null || ! $this->titleMatches($title, (string) $book['title'])) {
-                    return null;
+                $title = trim(preg_replace('/^(?:the book|book|សៀវភៅ)\s+/u', '', trim($match[1] ?? 'it')));
+                if (preg_match(self::POINTER, $title)) {
+                    $last = $this->lastBook($lastBookId);
+                    if ($last === null) {
+                        return $this->result('clarify', __('assistant.which_book'));
+                    }
+                    $book = BookResource::make($last)->response(request())->getData(true)['data'];
+                } else {
+                    if (mb_strlen($title) < 2 || $this->isShopTopic($title)) {
+                        return null;
+                    }
+                    $book = $this->search(['q' => $title, 'per_page' => 1])['data'][0] ?? null;
+                    if ($book === null || ! $this->titleMatches($title, (string) $book['title'])) {
+                        return null;
+                    }
                 }
                 $name = (string) $book['title'];
                 $text = match ($fact) {
@@ -217,7 +249,7 @@ class RulesEngine implements AssistantEngine
                     'stock' => __(! empty($book['in_stock']) ? 'assistant.fact_in_stock' : 'assistant.fact_out_of_stock', ['title' => $name]),
                 };
 
-                return $this->result('book', $text, '/books/'.$book['id'], [$book]);
+                return $this->result('book', $text, '/books/'.$book['id'], [$book], context: ['book_id' => (int) $book['id']]);
             }
         }
 
@@ -260,14 +292,26 @@ class RulesEngine implements AssistantEngine
     }
 
     /** "books by Jane Austen", "Austen's books", "ស្នាដៃ ...": that author's books. */
-    private function byAuthor(string $normalized): ?array
+    private function byAuthor(string $normalized, ?int $lastBookId = null): ?array
     {
-        if (! preg_match('/^(?:(?:show|find|any|list|search)\s+)?(?:me\s+)?(?:all\s+)?(?:books?|novels?|works?)\s+(?:written\s+)?(?:by|from)\s+(.{2,80})$/u', $normalized, $m)
+        if (! preg_match('/^(?:more|others?|other books?|anything else)\s+(?:by|from)\s+(.{2,80})$/u', $normalized, $m)
+            && ! preg_match('/^(?:more\s+)?(?:books?\s+)?(?:by\s+|from\s+)?(the same author|same author)$/u', $normalized, $m)
+            && ! preg_match('/(អ្នកនិពន្ធ(?:ដដែល|នេះ))/u', $normalized, $m)
+            && ! preg_match('/^(?:(?:show|find|any|list|search)\s+)?(?:me\s+)?(?:all\s+)?(?:books?|novels?|works?)\s+(?:written\s+)?(?:by|from)\s+(.{2,80})$/u', $normalized, $m)
             && ! preg_match('/^(.{2,80}?)\s+s\s+(?:books?|novels?)$/u', $normalized, $m)
             && ! preg_match('/(?:ស្នាដៃ|សៀវភៅរបស់|សៀវភៅដោយ|និពន្ធដោយ)\s*(.{2,80})$/u', $normalized, $m)) {
             return null;
         }
         $name = trim($m[1]);
+        if (preg_match('/^(?:(?:this|that|the same|the|same) (?:author|writer)|same author|him|her|them)$|^អ្នកនិពន្ធ(?:ដដែល|នេះ)$/u', $name)) {
+            $last = $this->lastBook($lastBookId);
+            $author = $last?->authors->first();
+            if ($author === null) {
+                return $this->result('clarify', __('assistant.which_book'));
+            }
+
+            return $this->books(['author_id' => $author->id], 'author', __('assistant.author', ['name' => $author->name]), '/authors/'.$author->id);
+        }
         $author = Author::query()
             ->whereRaw("replace(authors.name, chr(8203), '') ILIKE ?", ['%'.addcslashes($name, '%_\\').'%'])
             ->whereHas('books', fn (Builder $b) => $b->visible())
@@ -281,14 +325,23 @@ class RulesEngine implements AssistantEngine
     }
 
     /** "books like The Hobbit", "similar to ...", "ដូច ...": the book's related books (series, also bought, author...). */
-    private function similarTo(string $normalized): ?array
+    private function similarTo(string $normalized, ?int $lastBookId = null): ?array
     {
-        if (! preg_match('/(?:^|\s)(?:books?|novels?|something|anything|reads?|stories|more)\s+(?:like|similar to)\s+(.{2,120})$/u', $normalized, $m)
+        if (! preg_match('/^(?:something|anything|books?|more|show me)\s+(?:similar|like (?:it|this|that))$/u', $normalized, $m)
+            && ! preg_match('/(?:^|\s)(?:books?|novels?|something|anything|reads?|stories|more)\s+(?:like|similar to)\s+(.{2,120})$/u', $normalized, $m)
             && ! preg_match('/^(?:similar to|like)\s+(.{2,120})$/u', $normalized, $m)
             && ! preg_match('/(?:ដូច(?:ជា)?|ស្រដៀង(?:នឹង)?)\s*(.{2,120})$/u', $normalized, $m)) {
             return null;
         }
-        $title = trim($m[1]);
+        $title = trim($m[1] ?? 'it');
+        if (preg_match(self::POINTER, $title)) {
+            $book = $this->lastBook($lastBookId);
+            if ($book === null) {
+                return $this->result('clarify', __('assistant.which_book'));
+            }
+
+            return $this->similarFor($book);
+        }
         $book = Book::query()->visible()->search($title)->orderByRelevance($title)->first();
         if (! $book && ($words = Book::typoSearchWords($title)) !== []) {
             $book = Book::query()->visible()->typoSearch($words)->orderByTypoSimilarity($words)->first();
@@ -296,11 +349,24 @@ class RulesEngine implements AssistantEngine
         if (! $book) {
             return null;
         }
+
+        return $this->similarFor($book);
+    }
+
+    /** The book's related books (series, also bought, author, topic), remembered as the book "it" means next. */
+    private function similarFor(Book $book): array
+    {
         $ids = app(RecommendationService::class)->getRecommendedIdsForBook($book, 5);
         $cards = Book::query()->forCards()->whereIn('books.id', $ids)->get()->keyBy('id');
         $books = BookResource::collection(collect($ids)->map(fn ($id) => $cards->get($id))->filter()->values())->resolve(request());
 
-        return $this->result('similar', __('assistant.similar', ['title' => $book->title]), '/books/'.$book->id, $books);
+        return $this->result('similar', __('assistant.similar', ['title' => $book->title]), '/books/'.$book->id, $books, context: ['book_id' => $book->id]);
+    }
+
+    /** The visible book the last answer was about, or null (hidden, deleted or never sent). */
+    private function lastBook(?int $id): ?Book
+    {
+        return $id === null ? null : Book::query()->forCards()->find($id);
     }
 
     /**
@@ -309,9 +375,9 @@ class RulesEngine implements AssistantEngine
      * @param  array<string, mixed>  $filters
      * @return list<string>
      */
-    private function refinementChips(array $filters): array
+    private function refinementChips(array $filters, bool $more = false): array
     {
-        $chips = [];
+        $chips = $more ? ['more'] : [];
         if (! isset($filters['max_price'])) {
             $chips[] = 'under_10';
         }

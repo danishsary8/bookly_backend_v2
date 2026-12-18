@@ -103,17 +103,18 @@ components:
       type: object
       required: [intent, text, link, books, handoff, context, suggestions, notice]
       properties:
-        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), book (one fact about one book: author, price or stock; link /books/{id}), order, faq, delivery, unknown' }
+        intent: { type: string, description: 'e.g. books, author (books by an author), similar (books like a title), book (one fact about one book: author, price or stock; link /books/{id}), clarify (a follow-up said "it" but no earlier book is known), cancel_order, handoff (asked for a person; handoff is true), order, faq, delivery, unknown' }
         text: { type: string }
         link: { type: string, nullable: true }
         books: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BookCard' } }
         handoff: { type: boolean }
-        context: { allOf: [{ $ref: '#/components/schemas/AssistantContext' }], nullable: true, description: 'Book filters used (books and author answers); send back with the next question.' }
+        context: { allOf: [{ $ref: '#/components/schemas/AssistantContext' }], nullable: true, description: 'What the answer was about: filters (books and author answers) or book_id (book and similar answers); send back with the next question.' }
         suggestions: { type: array, maxItems: 4, items: { type: string }, description: 'Follow-up questions in the request language; each one can be sent as a question.' }
         notice: { type: string, nullable: true, description: 'Why the books differ from what was asked (similar spelling, or text dropped and filters kept).' }
     AssistantContext:
       type: object
       properties:
+        book_id: { type: integer, minimum: 1, description: 'The book the last answer was about; "who wrote it", "books like this" and "more by this author" use it. A hidden or unknown id is ignored.' }
         filters:
           type: object
           properties:
@@ -128,6 +129,7 @@ components:
             level: { type: string, pattern: '^[ABC][12]$' }
             school_grade: { type: integer, minimum: 1, maximum: 12 }
             age: { type: integer, minimum: 0, maximum: 18 }
+            page: { type: integer, minimum: 1, maximum: 20, description: 'Set by "show more"; any other follow-up goes back to page 1.' }
     SearchSuggestions:
       type: object
       required: [query, books, authors, categories, series, did_you_mean, trending]
@@ -1118,7 +1120,7 @@ paths:
       tags: [Public]
       security: []
       summary: Ask the local automatic assistant (optional customer token for own orders)
-      description: 'Send back the previous answer''s `context` so follow-ups ("cheaper ones", "in Khmer", "ebooks only") refine the last book search. The context is untrusted: unknown keys and bad values are dropped; a non-object is ignored.'
+      description: 'Send back the previous answer''s `context` so follow-ups ("cheaper ones", "in Khmer", "ebooks only") refine the last book search, "show more" gives the next five, and "who wrote it" or "books like this" use the last book. The context is untrusted: unknown keys and bad values are dropped; a non-object is ignored.'
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [question], properties: { question: { type: string, maxLength: 300 }, context: { $ref: '#/components/schemas/AssistantContext' } } } } } }
       responses:
         '200': { description: Answer, content: { application/json: { schema: { type: object, required: [data], properties: { data: { $ref: '#/components/schemas/AssistantResponse' } } } } } }
