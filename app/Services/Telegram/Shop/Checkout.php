@@ -1,0 +1,183 @@
+<?php
+
+namespace App\Services\Telegram\Shop;
+
+use App\Enums\PaymentMethod;
+use App\Models\CartItem;
+use App\Models\Customer;
+use App\Models\CustomerAddress;
+use App\Models\Order;
+use App\Services\Cart\CartService;
+use App\Services\Orders\CheckoutService;
+use App\Support\Money;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Checkout in the Bookly bot: choose a saved address, see the totals, pay. Orders go through the website's
+ * CheckoutService (same prices, stock locks, offers and idempotency). Addresses are added on the website only.
+ */
+class Checkout
+{
+    /** Addresses offered as buttons; the default one comes first. */
+    private const MAX_ADDRESSES = 5;
+
+    public function __construct(private readonly CheckoutService $checkout, private readonly CartService $carts, private readonly CartView $cartView) {}
+
+    /** "Checkout": checks the cart, then asks which saved address to deliver to. */
+    public function start(ShopChat $chat, Customer $customer): void
+    {
+        if (! $this->cartIsReady($chat, $customer)) {
+            return;
+        }
+        $addresses = $customer->addresses()->orderByDesc('is_default')->orderBy('id')->limit(self::MAX_ADDRESSES)->get();
+        $addAddress = [['text' => $chat->t('add_address'), 'url' => $this->url('/account/addresses')]];
+        if ($addresses->isEmpty()) {
+            $chat->send($chat->t('no_address'), ['inline_keyboard' => [$addAddress]]);
+
+            return;
+        }
+        $rows = $addresses->map(fn (CustomerAddress $a) => [['text' => $this->describe($a), 'callback_data' => 'addr:'.$a->id]])->all();
+        $chat->send($chat->t('choose_address'), ['inline_keyboard' => [...$rows, $addAddress]]);
+    }
+
+    /** An address was chosen: the totals for delivery there, and one button per way to pay. */
+    public function address(ShopChat $chat, Customer $customer, int $addressId): void
+    {
+        if (($address = $this->ownAddress($chat, $customer, $addressId)) === null || ! $this->cartIsReady($chat, $customer)) {
+            return;
+        }
+        $quote = $this->checkout->quote($customer, null, $address->id);
+        $khqr = (bool) config('payments.khqr.enabled');
+
+        $lines = [$chat->t('deliver_to', ['address' => $this->describe($address)]), ''];
+        $lines[] = $chat->t('line_subtotal', ['amount' => Money::format($quote['subtotal_cents'])]);
+        // The KHQR discount only applies when paying by KHQR: the COD figures leave it out.
+        $codDiscount = $quote['discount_cents'] - $quote['khqr_discount_cents'];
+        if ($codDiscount > 0) {
+            $lines[] = $chat->t('line_discount', ['amount' => Money::format($codDiscount)]);
+        }
+        $lines[] = $quote['shipping_cents'] > 0 ? $chat->t('line_delivery', ['amount' => Money::format($quote['shipping_cents'])]) : $chat->t('line_delivery_free');
+        $lines[] = $chat->t('line_total', ['amount' => Money::format($quote['cod_total_cents'])]);
+        if (is_array($quote['estimated_delivery'] ?? null)) {
+            $lines[] = $chat->t('line_eta', ['when' => $quote['estimated_delivery'][$chat->locale() === 'km' ? 'delivery_time_km' : 'delivery_time_en']]);
+        }
+        if (is_string($quote['shipping_notice'] ?? null)) {
+            $lines[] = $quote['shipping_notice'];
+        }
+        if ($khqr && ($quote['khqr_saving_cents'] ?? 0) > 0) {
+            $lines[] = $chat->t('khqr_saving', ['amount' => Money::format($quote['khqr_saving_cents'])]);
+        }
+        if (! $quote['cod_allowed']) {
+            $lines[] = '';
+            $lines[] = $chat->t('cod_limit');
+        }
+
+        $buttons = [];
+        if ($quote['cod_allowed']) {
+            $buttons[] = [['text' => $chat->t('pay_cod'), 'callback_data' => 'pay:cod:'.$address->id]];
+        }
+        if ($khqr) {
+            $buttons[] = [['text' => $chat->t('pay_khqr'), 'callback_data' => 'pay:khqr:'.$address->id]];
+        }
+        $buttons[] = [['text' => $chat->t('checkout_on_website'), 'url' => $this->url('/checkout')]];
+        $chat->send(implode("\n", $lines), ['inline_keyboard' => $buttons]);
+    }
+
+    /**
+     * "Pay" on the totals message. The key is the chat and that message, so tapping it again (or Telegram sending the
+     * tap twice) finds the order already placed instead of placing a second one.
+     *
+     * @return ?Order the order placed by this tap, null when nothing new was placed
+     */
+    public function pay(ShopChat $chat, Customer $customer, PaymentMethod $method, int $addressId, int $messageId): ?Order
+    {
+        $key = 'tg-'.$chat->id.'-'.$messageId;
+        $placed = Order::where('customer_id', $customer->id)->where('idempotency_key', $key)->first();
+        if ($placed !== null) {
+            $chat->send($chat->t('order_already', ['number' => $placed->order_number]));
+
+            return null;
+        }
+        if ($this->ownAddress($chat, $customer, $addressId) === null || ! $this->cartIsReady($chat, $customer)) {
+            return null;
+        }
+
+        // An order placed here is followed here: its updates come to this chat.
+        $customer->forceFill(['telegram_order_updates' => true])->save();
+        try {
+            $result = $this->checkout->place($customer, $addressId, null, $key, paymentMethod: $method);
+        } catch (ValidationException $e) {
+            $chat->send((string) collect($e->errors())->flatten()->first());
+            $this->cartView->show($chat, $customer);
+
+            return null;
+        }
+        if (! $result['created']) {
+            $chat->send($chat->t('order_already', ['number' => $result['order']->order_number]));
+
+            return null;
+        }
+        $result['order']->forceFill(['source' => 'telegram'])->save();
+
+        return $result['order'];
+    }
+
+    /** Takes the ebook and audiobook lines out of the cart, then shows it. */
+    public function removeDigital(ShopChat $chat, Customer $customer): void
+    {
+        $this->carts->cartFor($customer)->items()->with('variant')->get()
+            ->filter(fn (CartItem $item) => $item->variant?->format->isDigital() ?? false)
+            ->each(fn (CartItem $item) => $this->carts->remove($customer, $item->id));
+        $this->cartView->show($chat, $customer);
+    }
+
+    /** False after telling the chat why the cart cannot be checked out here. */
+    private function cartIsReady(ShopChat $chat, Customer $customer): bool
+    {
+        $summary = $this->carts->summary($customer);
+        if ($summary['lines']->isEmpty()) {
+            $this->cartView->show($chat, $customer);
+
+            return false;
+        }
+        if ($summary['lines']->contains(fn ($line) => $line['item']->variant->format->isDigital())) {
+            $chat->send($chat->t('digital_in_cart'), ['inline_keyboard' => [
+                [['text' => $chat->t('remove_digital'), 'callback_data' => 'rmdigital']],
+                [['text' => $chat->t('checkout_on_website'), 'url' => $this->url('/checkout')]],
+            ]]);
+
+            return false;
+        }
+        if (! $summary['can_checkout']) {
+            $this->cartView->show($chat, $customer); // its lines say what is wrong
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function ownAddress(ShopChat $chat, Customer $customer, int $addressId): ?CustomerAddress
+    {
+        $address = $customer->addresses()->find($addressId);
+        if ($address === null) {
+            $chat->send($chat->t('address_gone'));
+        }
+
+        return $address;
+    }
+
+    /** "Home — 12 Street 310, Phnom Penh", short enough for a button. */
+    private function describe(CustomerAddress $address): string
+    {
+        $place = implode(', ', array_filter([$address->address_line1, $address->city]));
+        $text = trim(($address->label ?: $address->recipient_name).' — '.$place, ' —');
+
+        return mb_strimwidth($text, 0, 60, '…');
+    }
+
+    private function url(string $path): string
+    {
+        return rtrim((string) config('shop.url'), '/').$path;
+    }
+}

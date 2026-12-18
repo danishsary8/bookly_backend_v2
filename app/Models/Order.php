@@ -24,7 +24,7 @@ class Order extends Model
         'currency', 'payment_method', 'placed_at', 'delivery_note', 'staff_note',
         'offer_id', 'offer_name', 'offer_min_quantity', 'offer_percent_off',
         'is_waiting_stock', 'expected_ship_date',
-        'free_gift', 'credit_used_cents', 'referral_discount_cents', 'khqr_discount_cents',
+        'free_gift', 'credit_used_cents', 'referral_discount_cents', 'khqr_discount_cents', 'source',
     ];
 
     protected function casts(): array

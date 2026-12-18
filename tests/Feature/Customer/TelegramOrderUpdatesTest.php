@@ -216,6 +216,19 @@ class TelegramOrderUpdatesTest extends TestCase
         $this->assertSame(OrderStatus::Processing, $updated->fresh()->status);
     }
 
+    public function test_order_placed_message_names_khqr_for_khqr_orders(): void
+    {
+        $customer = Customer::factory()->create(['telegram_chat_id' => self::CHAT, 'telegram_order_updates' => true, 'locale' => 'en']);
+        $order = Order::factory()->for($customer)->create(['order_number' => 'ORD-20261218-KHQR1', 'status' => OrderStatus::Paid, 'payment_method' => 'khqr']);
+
+        app(CustomerOrderUpdates::class)->orderPlaced($order);
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && str_contains($request['text'], 'ORD-20261218-KHQR1')
+            && str_contains($request['text'], 'KHQR')
+            && ! str_contains($request['text'], 'Cash on delivery'));
+    }
+
     public function test_special_html_characters_are_escaped_for_telegram_message(): void
     {
         $customer = Customer::factory()->create([

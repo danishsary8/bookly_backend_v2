@@ -2,6 +2,7 @@
 
 namespace App\Services\Telegram\Shop;
 
+use App\Enums\PaymentMethod;
 use App\Models\BookVariant;
 use App\Models\Customer;
 use App\Services\Assistant\RulesEngine;
@@ -26,7 +27,7 @@ class TelegramShop
     private const DIGITAL_WORDS = '/\b(?:e-?books?|audio ?books?|kindle|pdf)\b|សៀវភៅអេឡិចត្រូនិក|សៀវភៅជាសំឡេង/iu';
 
     public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards, private readonly ConnectAccount $connect,
-        private readonly CartService $carts, private readonly CartView $cartView) {}
+        private readonly CartService $carts, private readonly CartView $cartView, private readonly Checkout $checkout) {}
 
     /** True when this chat asked to connect an account, so a contact it shares is meant for the shop. */
     public function wantsContact(int $chatId): bool
@@ -112,6 +113,11 @@ class TelegramShop
         if ($verb === 'cart') {
             $this->cart($chat);
         }
+        if (in_array($verb, ['checkout', 'rmdigital', 'pay'], true) || ($verb === 'addr' && $id !== null)) {
+            $this->checkoutStep($chat, $verb, $arg, $id, $messageId);
+
+            return null;
+        }
         if ($id === null) {
             return null;
         }
@@ -182,6 +188,31 @@ class TelegramShop
         $this->inLocale($chat, fn () => $this->cartView->show($chat, $customer, $messageId ?: null));
 
         return $problem;
+    }
+
+    /** checkout → addr:<address> → pay:<cod|khqr>:<address>, and rmdigital from the "ebook in cart" message. */
+    private function checkoutStep(ShopChat $chat, string $verb, string $arg, ?int $id, int $messageId): void
+    {
+        if (($customer = $this->requireCustomer($chat)) === null) {
+            return;
+        }
+        $this->inLocale($chat, function () use ($chat, $customer, $verb, $arg, $id, $messageId) {
+            match ($verb) {
+                'checkout' => $this->checkout->start($chat, $customer),
+                'rmdigital' => $this->checkout->removeDigital($chat, $customer),
+                'addr' => $this->checkout->address($chat, $customer, (int) $id),
+                'pay' => $this->pay($chat, $customer, $arg, $messageId),
+            };
+        });
+    }
+
+    private function pay(ShopChat $chat, Customer $customer, string $arg, int $messageId): void
+    {
+        [$method, $address] = array_pad(explode(':', $arg, 2), 2, '');
+        if ($method !== PaymentMethod::Cod->value || ! ctype_digit($address) || $messageId <= 0) {
+            return;
+        }
+        $this->checkout->pay($chat, $customer, PaymentMethod::Cod, (int) $address, $messageId);
     }
 
     private function cart(ShopChat $chat): void
