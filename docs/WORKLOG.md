@@ -939,3 +939,10 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - **Operations:** after deploying, run `php artisan telegram:webhook` (or let start-up re-register it) so Telegram also sends button taps (`allowed_updates` now includes `callback_query`). Without it the buttons do nothing.
 - Tests: new `tests/Feature/Telegram/` (ShopMenu, ShopBrowse, ShopConnect, ShopCart, ShopCheckout, ShopKhqr, ShopOrders) plus a KHQR case in `TelegramOrderUpdatesTest`. Pint clean.
 - New Khmer sentences in `lang/km/telegram_shop.php` need a native speaker's check.
+
+## Telegram shop: shared phone number ignored (fixed, 2026-12-18)
+- Bug from the first live test: tapping "Share my phone number" got no answer. Telegram sends the shared number as a reply to the bot's message, and the support-reply reader (`SupportTelegram::receive`) claimed every reply in the staff chat. When `OPS_STAFF_CHAT_ID` is the owner's own chat with the bot, the number was swallowed.
+- Fix: only a reply to a mapped support message counts as a staff answer; anything else goes on to the bot. Test: `ShopConnectTest::test_a_number_shared_as_a_reply_in_the_staff_chat_still_connects`.
+- The bot no longer offers the "Ebooks only" follow-up button (it sells printed books only). Test: `ShopBrowseTest::test_follow_up_buttons_never_offer_ebooks`.
+- Kept as is: a number shared after a website sign-in link expired or was used still gets "link expired".
+- Suite 1228/1228, Pint clean.

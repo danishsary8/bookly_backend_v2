@@ -15,12 +15,13 @@ use Illuminate\Testing\TestResponse;
 /** Cart, checkout and orders need a Bookly account: the shopper connects it by sharing their Telegram number. */
 class ShopConnectTest extends TelegramShopTestCase
 {
-    private function shareContact(?int $userId = null, string $phone = '85512345678'): TestResponse
+    private function shareContact(?int $userId = null, string $phone = '85512345678', array $extra = []): TestResponse
     {
         return $this->postJson('/api/v1/telegram/webhook', ['update_id' => random_int(1, 999999), 'message' => [
             'message_id' => 12, 'date' => now()->timestamp,
             'chat' => ['id' => self::CHAT, 'type' => 'private'], 'from' => ['id' => self::CHAT, 'is_bot' => false, 'first_name' => 'Dara'],
             'contact' => ['phone_number' => $phone, 'first_name' => 'Dara', 'user_id' => $userId ?? self::CHAT],
+            ...$extra,
         ]], $this->headers());
     }
 
@@ -118,6 +119,20 @@ class ShopConnectTest extends TelegramShopTestCase
 
         $this->shareContact()->assertOk()->assertJsonPath('text', fn (string $t) => str_contains($t, 'expired'));
         $this->assertSame(0, Customer::whereNotNull('telegram_chat_id')->count());
+    }
+
+    public function test_a_number_shared_as_a_reply_in_the_staff_chat_still_connects(): void
+    {
+        // Telegram sends the shared number as a reply to the bot's message; when the owner's own chat is also the
+        // staff chat, the support-reply reader must not swallow it.
+        config(['services.ops_alerts.staff_chat_id' => (string) self::CHAT]);
+        $customer = $this->verified(['name' => 'Dara Sok']);
+        $this->message(__('telegram_shop.menu.cart'));
+
+        $this->shareContact(extra: ['reply_to_message' => ['message_id' => 55, 'text' => __('telegram_shop.connect_prompt')]])->assertNoContent();
+
+        $this->assertSame(self::CHAT, (int) $customer->fresh()->telegram_shop_chat_id);
+        $this->assertSame(__('telegram_shop.connected', ['name' => 'Dara Sok']), $this->sent('sendMessage')->last()['text']);
     }
 
     public function test_a_pending_website_link_still_wins_over_the_shop(): void
