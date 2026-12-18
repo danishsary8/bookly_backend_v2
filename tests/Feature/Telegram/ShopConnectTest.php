@@ -99,7 +99,7 @@ class ShopConnectTest extends TelegramShopTestCase
         $this->shareContact()->assertNoContent();
 
         $delivered = collect(Http::recorded())->filter(fn ($pair) => $pair[1]->json('ok') === true && str_ends_with($pair[0]->url(), '/sendMessage'))->map(fn ($pair) => $pair[0]->data()['text']);
-        $this->assertSame(__('telegram_shop.no_account', ['phone' => PhoneNumber::display('+85512345678')]), $delivered->last());
+        $this->assertSame(__('telegram_shop.no_account_signup', ['phone' => PhoneNumber::display('+85512345678')]), $delivered->last());
     }
 
     public function test_a_foreign_number_is_refused(): void

@@ -28,7 +28,8 @@ class TelegramShop
     private const DIGITAL_WORDS = '/\b(?:e-?books?|audio ?books?|kindle|pdf)\b|សៀវភៅអេឡិចត្រូនិក|សៀវភៅជាសំឡេង/iu';
 
     public function __construct(private readonly RulesEngine $helper, private readonly BookCards $cards, private readonly ConnectAccount $connect,
-        private readonly CartService $carts, private readonly CartView $cartView, private readonly Checkout $checkout) {}
+        private readonly CartService $carts, private readonly CartView $cartView, private readonly Checkout $checkout,
+        private readonly AddAddress $newAddress) {}
 
     /** True when this chat asked to connect an account, so a contact it shares is meant for the shop. */
     public function wantsContact(int $chatId): bool
@@ -73,7 +74,7 @@ class TelegramShop
         }
         $chat = ShopChat::for((int) $callback['message']['chat']['id'], $callback['from']['language_code'] ?? null);
         $this->safely($chat, function () use ($chat, $callback) {
-            $toast = $this->onTap($chat, (string) ($callback['data'] ?? ''), (int) ($callback['message']['message_id'] ?? 0));
+            $toast = $this->onTap($chat, (string) ($callback['data'] ?? ''), (int) ($callback['message']['message_id'] ?? 0), (array) ($callback['from'] ?? []));
             $chat->answer((string) $callback['id'], $toast);
         });
     }
@@ -90,7 +91,25 @@ class TelegramShop
 
             return;
         }
-        match ($this->menuButton($chat, $text)) {
+        // Slash commands (Telegram lists them in its menu) work like the menu buttons.
+        $button = match (preg_replace('#@\w+$#', '', $text)) {
+            '/cart' => 'cart',
+            '/orders' => 'orders',
+            default => $this->menuButton($chat, $text),
+        };
+        if ($this->newAddress->waiting($chat)) {
+            if ($button === null && ! str_starts_with($text, '/') && ($customer = $chat->customer()) !== null) {
+                $this->inLocale($chat, function () use ($chat, $customer, $text) {
+                    if (($address = $this->newAddress->typed($chat, $customer, $text)) !== null) {
+                        $this->checkout->address($chat, $customer, $address->id);
+                    }
+                });
+
+                return;
+            }
+            $this->newAddress->cancel($chat); // a menu button or command: the shopper moved on
+        }
+        match ($button) {
             'search' => $chat->send($chat->t('search_prompt')),
             'ask' => $chat->send($chat->t('ask_prompt')),
             'cart' => $this->cart($chat),
@@ -102,7 +121,7 @@ class TelegramShop
     }
 
     /** @return ?string a toast for the tapped button */
-    private function onTap(ShopChat $chat, string $data, int $messageId): ?string
+    private function onTap(ShopChat $chat, string $data, int $messageId, array $from = []): ?string
     {
         [$verb, $arg] = array_pad(explode(':', $data, 2), 2, '');
         $id = ctype_digit($arg) ? (int) $arg : null;
@@ -118,6 +137,21 @@ class TelegramShop
         }
         if ($verb === 'cart') {
             $this->cart($chat);
+        }
+        if ($verb === 'signup') {
+            $this->connect->signUp($chat, $from, $this);
+
+            return null;
+        }
+        if ($verb === 'newaddr' && ($customer = $this->requireCustomer($chat)) !== null) {
+            $this->newAddress->ask($chat, $customer);
+
+            return null;
+        }
+        if ($verb === 'prov' && $this->requireCustomer($chat) !== null) {
+            $this->newAddress->province($chat, $arg);
+
+            return null;
         }
         if (in_array($verb, ['checkout', 'rmdigital', 'pay'], true) || ($verb === 'addr' && $id !== null)) {
             $this->checkoutStep($chat, $verb, $arg, $id, $messageId);
@@ -191,6 +225,9 @@ class TelegramShop
             return null;
         });
         if ($problem === '') {
+            // The line is gone (changed on the website, or an old message): show the cart as it is now.
+            $this->inLocale($chat, fn () => $this->cartView->show($chat, $customer));
+
             return $chat->t('cart_changed');
         }
         $this->inLocale($chat, fn () => $this->cartView->show($chat, $customer, $messageId ?: null));

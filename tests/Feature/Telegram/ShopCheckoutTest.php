@@ -61,11 +61,10 @@ class ShopCheckoutTest extends TelegramShopTestCase
 
         $message = $this->sent('sendMessage')->last();
         $this->assertSame(__('telegram_shop.choose_address'), $message['text']);
-        $this->assertSame(['addr:'.$this->home->id, 'addr:'.$office->id], $this->callbacks($message));
-        $this->assertSame('https://bookly.test/account/addresses', $this->buttons($message['reply_markup'])->pluck('url')->filter()->first());
+        $this->assertSame(['addr:'.$this->home->id, 'addr:'.$office->id, 'newaddr'], $this->callbacks($message));
     }
 
-    public function test_no_address_points_to_the_website(): void
+    public function test_no_address_offers_a_new_one_here_or_on_the_website(): void
     {
         $this->home->delete();
         $this->inCart('Dune');
@@ -74,8 +73,8 @@ class ShopCheckoutTest extends TelegramShopTestCase
 
         $message = $this->sent('sendMessage')->last();
         $this->assertSame(__('telegram_shop.no_address'), $message['text']);
-        $this->assertSame([], $this->callbacks($message));
-        $this->assertSame('https://bookly.test/account/addresses', $this->buttons($message['reply_markup'])->pluck('url')->first());
+        $this->assertSame(['newaddr'], $this->callbacks($message)); // add one here, or on the website
+        $this->assertSame('https://bookly.test/account/addresses', $this->buttons($message['reply_markup'])->pluck('url')->filter()->first());
     }
 
     public function test_choosing_an_address_shows_delivery_and_total(): void

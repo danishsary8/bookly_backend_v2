@@ -952,3 +952,11 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Fix: on a refusal, the message is sent again without its link buttons (other buttons kept). The test fake now refuses link buttons the way Telegram does. Test: `ShopConnectTest::test_a_bad_website_address_still_gets_the_answer_through`.
 - Owner to check: `SHOP_URL` on Render must be the live website address (https://bookly-frontend-five.vercel.app).
 - Suite 1229/1229, Pint clean.
+
+## Telegram shop: fewer limits (done, 2026-12-18; branch `feature/telegram-shop-easier`)
+- **Create an account in the bot.** A shared number that no account holds gets **✨ Create my Bookly account**: a phone-only account (name from Telegram, number already proven by Telegram, chat connected), like a Telegram sign-up on the website. Nothing is made until the tap; a second tap makes nothing more. A number held by an unfinished or closed sign-up keeps the website link. Tests: `ShopSignUpTest`.
+- **Add a delivery address in the bot.** Checkout offers **➕ New address**: province buttons (all 25, which set the delivery fee), then the street address typed in one message (at least 8 characters, no `<>`); recipient and phone come from the account, the first address is the default, the website's 10-address limit holds. A menu button or command while typing cancels it. The totals follow at once. Tests: `ShopAddressTest`.
+- `/cart` and `/orders` commands; `php artisan telegram:webhook` also lists the commands in Telegram's menu (`setMyCommands`, English and Khmer; a failure there only warns).
+- A cart button on a line that is gone now redraws the cart (it only said "your cart has changed").
+- Owner check: a Khmer speaker should read the new `lang/km/telegram_shop.php` lines.
+- Suite 1243/1243, Pint clean.

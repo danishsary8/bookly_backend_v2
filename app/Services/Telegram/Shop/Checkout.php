@@ -33,9 +33,9 @@ class Checkout
             return;
         }
         $addresses = $customer->addresses()->orderByDesc('is_default')->orderBy('id')->limit(self::MAX_ADDRESSES)->get();
-        $addAddress = [['text' => $chat->t('add_address'), 'url' => $this->url('/account/addresses')]];
+        $addAddress = [['text' => $chat->t('new_address'), 'callback_data' => 'newaddr']];
         if ($addresses->isEmpty()) {
-            $chat->send($chat->t('no_address'), ['inline_keyboard' => [$addAddress]]);
+            $chat->send($chat->t('no_address'), ['inline_keyboard' => [$addAddress, [['text' => $chat->t('add_address'), 'url' => $this->url('/account/addresses')]]]]);
 
             return;
         }

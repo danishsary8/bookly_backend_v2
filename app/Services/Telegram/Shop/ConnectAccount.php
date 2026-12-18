@@ -6,7 +6,9 @@ use App\Models\Customer;
 use App\Notifications\AccountSecurityNotice;
 use App\Support\PhoneNumber;
 use App\Support\SafeNotifier;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Connects a chat to a Bookly account so it can use the cart, checkout and orders. The shopper taps "Share my phone
@@ -50,9 +52,18 @@ class ConnectAccount
         $customer = Customer::where('phone_e164', $phone)->whereNotNull('phone_verified_at')->first();
         if ($customer === null) {
             $chat->put('connect', false);
-            $chat->send($chat->t('no_account', ['phone' => PhoneNumber::display($phone)]), ['inline_keyboard' => [[
-                ['text' => $chat->t('create_account'), 'url' => rtrim((string) config('shop.url'), '/').'/register'],
-            ]]]);
+            $register = ['text' => $chat->t('create_account'), 'url' => rtrim((string) config('shop.url'), '/').'/register'];
+            // A number held by an unfinished (or closed) sign-up stays the website's to sort out.
+            if (Customer::withTrashed()->where('phone_e164', $phone)->exists()) {
+                $chat->send($chat->t('no_account', ['phone' => PhoneNumber::display($phone)]), ['inline_keyboard' => [[$register]]]);
+
+                return;
+            }
+            $chat->put('signup_phone', $phone);
+            $chat->send($chat->t('no_account_signup', ['phone' => PhoneNumber::display($phone)]), ['inline_keyboard' => [
+                [['text' => $chat->t('signup_button'), 'callback_data' => 'signup']],
+                [[...$register, 'text' => $chat->t('signup_on_website')]],
+            ]]);
 
             return;
         }
@@ -77,5 +88,50 @@ class ConnectAccount
             ['phone' => PhoneNumber::display($phone)],
         ));
         $shop->menu($chat, $chat->t('connected', ['name' => $customer->name]));
+    }
+
+    /**
+     * "Create my Bookly account" after a shared number no account has: a phone-only account (like signing up with
+     * Telegram on the website), its number already proven by Telegram, connected to this chat.
+     *
+     * @param  array  $from  the Telegram user who tapped (their name becomes the account name)
+     */
+    public function signUp(ShopChat $chat, array $from, TelegramShop $shop): void
+    {
+        $phone = $chat->get('signup_phone');
+        if (! is_string($phone)) {
+            // Already done (a second tap) or the number was never shared here.
+            ($customer = $chat->customer()) !== null ? $shop->menu($chat, $chat->t('connected', ['name' => $customer->name])) : $this->ask($chat);
+
+            return;
+        }
+        $name = Str::limit(trim(($from['first_name'] ?? '').' '.($from['last_name'] ?? '')), 150, '') ?: 'Bookly reader';
+        try {
+            $customer = DB::transaction(function () use ($phone, $name, $chat) {
+                if (Customer::withTrashed()->where('phone_e164', $phone)->lockForUpdate()->exists()) {
+                    return null;
+                }
+                Customer::where('telegram_shop_chat_id', $chat->id)->update(['telegram_shop_chat_id' => null]);
+                $customer = Customer::create(['name' => $name, 'email' => null, 'locale' => $chat->locale(),
+                    'telegram_chat_id' => $chat->id, 'telegram_shop_chat_id' => $chat->id]);
+                $customer->markPhoneVerified($phone);
+
+                return $customer;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $customer = null; // the same tap twice at once: the other one made it
+        }
+        $chat->put('signup_phone', null);
+        $chat->forgetCustomer();
+        if ($customer === null) {
+            // A second tap: the account is already there (and connected when it was this chat that made it).
+            $existing = $chat->customer();
+            $existing !== null
+                ? $shop->menu($chat, $chat->t('connected', ['name' => $existing->name]))
+                : $chat->send($chat->t('no_account', ['phone' => PhoneNumber::display($phone)]));
+
+            return;
+        }
+        $shop->menu($chat, $chat->t('signed_up', ['name' => $customer->name]));
     }
 }

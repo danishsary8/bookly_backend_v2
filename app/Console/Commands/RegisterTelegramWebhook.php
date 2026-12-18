@@ -23,6 +23,12 @@ class RegisterTelegramWebhook extends Command
         try {
             $bot->registerWebhook();
             $this->info('Telegram bot @'.$bot->username().' now sends its messages to '.$bot->webhookUrl());
+            try {
+                $bot->registerCommands(); // only the menu's list: the bot works without it
+            } catch (TelegramBotProblem $e) {
+                report($e);
+                $this->warn('Could not list the bot commands: '.$e->getMessage());
+            }
         } catch (TelegramBotProblem $e) {
             report($e);
             $this->error($e->getMessage());
