@@ -919,6 +919,13 @@ Branch: `feature/smarter-helper-follow-ups`.
 - OpenAPI (`AssistantContext.book_id`, `filters.page`, intents) and `API.md` updated. Tests: 1157 total (new: AssistantFollowUpsTest 12). Pint clean.
 - New Khmer sentences (no_more, which_book, cancel_order, handoff, fact_more, "Show more" chip) need a native speaker's check.
 
+## Order fulfilment and preorder fixes
+
+- Staff actions and allowed status lists now exclude processing pending KHQR orders and shipping or delivering orders still waiting for stock. Single and bulk changes share the checks.
+- Cancellation removes waiting demand before restoring inventory. Checkout records partial backorders. Multi-book allocation checks each shortage against later FIFO demand.
+- Release notices require a preorder line for the released variant. Updated release fixtures to place orders before release.
+- The preorder and bulk status suites passed all 22 tests with 217 assertions.
+
 ## Telegram shop: buy printed books in the Bookly bot (done on the backend, 2026-12-18)
 Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-telegram-shopping-design.md`, plan: `docs/superpowers/plans/2026-12-18-telegram-shopping.md`.
 - Private messages and button taps the old bot flows do not use now go to `App\Services\Telegram\Shop\TelegramShop`. A menu keyboard (search, best sellers, new arrivals, cart, my orders, ask) in English or Khmer (the customer's saved language, else Telegram's).

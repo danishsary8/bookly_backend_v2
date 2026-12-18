@@ -14,6 +14,7 @@ use App\Notifications\OrderReadyToShipNotification;
 use App\Notifications\PaidOrderCancelledNotification;
 use App\Notifications\PreorderDelayedNotification;
 use App\Notifications\PreorderReleasedNotification;
+use App\Services\Orders\PreorderAllocationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Notification;
@@ -209,13 +210,13 @@ class PreorderBackorderTest extends TestCase
         $variant = BookVariant::factory()->format(BookFormat::Hardcover)->create([
             'price_usd' => '30.00',
             'stock_quantity' => 5, // arrived already or has stock
-            'release_date' => $today,
+            'release_date' => now()->addWeek()->toDateString(),
         ]);
 
         $this->addToCart($variant, 1);
         $res = $this->checkout([], 'order-release-check')->assertCreated();
         $order = Order::find($res->json('data.id'));
-        $order->update(['is_waiting_stock' => true, 'status' => OrderStatus::Processing]);
+        $variant->update(['release_date' => $today]);
 
         $this->artisan('preorders:check-releases')->assertSuccessful();
 
@@ -316,11 +317,11 @@ class PreorderBackorderTest extends TestCase
     {
         $today = Carbon::today()->toDateString();
 
-        // Variant A released today, out of stock (so orders remain waiting)
+        // Place genuine preorders before changing the release dates.
         $variantA = BookVariant::factory()->format(BookFormat::Hardcover)->create([
             'price_usd' => '25.00',
             'stock_quantity' => 0,
-            'release_date' => $today,
+            'release_date' => now()->addWeek()->toDateString(),
             'allow_backorder' => true,
         ]);
 
@@ -346,7 +347,7 @@ class PreorderBackorderTest extends TestCase
         $variantB = BookVariant::factory()->format(BookFormat::Paperback)->create([
             'price_usd' => '15.00',
             'stock_quantity' => 0,
-            'release_date' => Carbon::today()->subDays(10)->toDateString(),
+            'release_date' => now()->addWeek()->toDateString(),
             'allow_backorder' => true,
         ]);
         $customer3 = Customer::factory()->create();
@@ -359,6 +360,9 @@ class PreorderBackorderTest extends TestCase
         ])->assertCreated();
         $order3 = Order::find($res3->json('data.id'));
         $order3->update(['is_waiting_stock' => true, 'status' => OrderStatus::Processing]);
+
+        $variantA->update(['release_date' => $today]);
+        $variantB->update(['release_date' => Carbon::today()->subDays(10)->toDateString()]);
 
         // Run 1: customer 1 & customer 2 receive email; customer 3 (released 10 days ago) does NOT receive email
         $this->artisan('preorders:check-releases')->assertSuccessful();
@@ -434,5 +438,76 @@ class PreorderBackorderTest extends TestCase
 
         Notification::assertNotSentTo(StaffUser::all(), PaidOrderCancelledNotification::class);
         $this->assertFalse($order->statusHistory()->where('note', 'like', '%refund the customer%')->exists());
+    }
+
+    private function backorderBook(int $stock = 0): BookVariant
+    {
+        return BookVariant::factory()->format(BookFormat::Paperback)->create([
+            'price_usd' => '10.00', 'stock_quantity' => $stock, 'allow_backorder' => true,
+        ]);
+    }
+
+    public function test_staff_cannot_process_pending_khqr_or_ship_waiting_orders(): void
+    {
+        $this->addToCart($this->backorderBook());
+        $id = $this->checkout()->assertCreated()->json('data.id');
+        $order = Order::findOrFail($id);
+        $staff = $this->staffToken(admin: true);
+        $order->update(['payment_method' => 'khqr']);
+        foreach (['processing', 'shipped'] as $target) {
+            $this->asToken($staff)->getJson("/api/v1/staff/orders/$id")->assertOk()
+                ->assertJsonPath('data.allowed_next_statuses', ['cancelled']);
+            $this->asToken($staff)->postJson("/api/v1/staff/orders/$id/status", ['status' => $target])->assertUnprocessable();
+            $this->asToken($staff)->postJson('/api/v1/staff/orders/bulk-status', ['ids' => [$id], 'status' => $target])
+                ->assertOk()->assertJsonCount(0, 'data.updated')->assertJsonPath('data.failed.0.id', $id);
+            $this->assertSame($order->status, $order->fresh()->status);
+            $order->update(['status' => OrderStatus::Processing, 'payment_method' => 'cod']);
+        }
+    }
+
+    public function test_cancelling_later_backorder_does_not_create_stock(): void
+    {
+        $book = $this->backorderBook();
+        $this->addToCart($book);
+        $this->staffToken(admin: true);
+        $first = $this->checkout()->assertCreated()->json('data.id');
+        $this->addToCart($book);
+        $second = $this->checkout([], 'later-order-cancel')->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/orders/$second/cancel")->assertOk();
+        $this->assertTrue(Order::findOrFail($first)->is_waiting_stock);
+        $this->assertSame(-1, $book->fresh()->stock_quantity);
+        Notification::assertNotSentTo(StaffUser::all(), OrderReadyToShipNotification::class);
+    }
+
+    public function test_partial_shortage_and_fifo_across_two_books(): void
+    {
+        $a = $this->backorderBook(1);
+        $b = $this->backorderBook();
+        $this->addToCart($a, 2);
+        $this->addToCart($b);
+        $first = Order::findOrFail($this->checkout()->assertCreated()->json('data.id'));
+        $this->assertTrue($first->items()->where('book_variant_id', $a->id)->firstOrFail()->is_backorder);
+        $this->addToCart($a);
+        $this->addToCart($b);
+        $second = Order::findOrFail($this->checkout([], 'later-mixed-order')->assertCreated()->json('data.id'));
+        $allocation = app(PreorderAllocationService::class);
+        $b->increment('stock_quantity');
+        $allocation->allocateForVariant($b);
+        $this->assertTrue($first->fresh()->is_waiting_stock);
+        $a->increment('stock_quantity');
+        $allocation->allocateForVariant($a);
+        $this->assertFalse($first->fresh()->is_waiting_stock);
+        $this->assertTrue($second->fresh()->is_waiting_stock);
+    }
+
+    public function test_recently_released_regular_item_does_not_trigger_release_notice(): void
+    {
+        $book = $this->backorderBook(2);
+        $book->update(['release_date' => today()->subDay()]);
+        $this->addToCart($book);
+        $this->addToCart($this->backorderBook());
+        $this->checkout()->assertCreated()->assertJsonPath('data.is_waiting_stock', true);
+        $this->artisan('preorders:check-releases')->assertSuccessful();
+        Notification::assertNotSentTo($this->customer, PreorderReleasedNotification::class);
     }
 }
