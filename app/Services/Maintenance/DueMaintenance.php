@@ -14,7 +14,7 @@ use Throwable;
  *
  * `schedule:run` only fires a job when the current minute matches its schedule, which a request that comes in at
  * a random time almost never does. So this catches up instead: a job is due when a scheduled time has passed since
- * it last ran. The uptime monitor's 5-minute ping therefore keeps every job running on time. It is called after
+ * it last ran. Only API traffic triggers this check. The uptime monitor's /up request skips it. It runs after
  * the response (see RunDueMaintenance), never breaks a request, and does nothing unless
  * RUN_MAINTENANCE_ON_REQUEST=true.
  */
@@ -76,13 +76,19 @@ class DueMaintenance
         }
 
         // One process at a time; the lock also holds back a retry after a failure.
-        if (! Cache::add('maintenance:lock:'.$task['name'], true, now()->addMinutes(self::LOCK_MINUTES))) {
+        $lockKey = 'maintenance:lock:'.$task['name'];
+        $expiresAt = now()->addMinutes(self::LOCK_MINUTES);
+        if (! Cache::add($lockKey, true, $expiresAt)) {
             return false;
         }
 
         try {
             Artisan::call($task['command'], $task['parameters']);
             Cache::forever($lastKey, now()->toIso8601String());
+            // Successful jobs follow their cron interval. Keep the retry delay only on failure.
+            if (now()->lt($expiresAt)) {
+                Cache::forget($lockKey);
+            }
 
             return true;
         } catch (Throwable $e) {

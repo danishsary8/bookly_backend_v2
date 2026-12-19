@@ -253,6 +253,29 @@ class KhqrPaymentTest extends TestCase
         $this->asCustomer()->postJson("/api/v1/orders/{$id}/payment/simulate")->assertUnprocessable();
     }
 
+    public function test_request_maintenance_expires_unpaid_khqr_and_restores_stock_once(): void
+    {
+        config(['shop.maintenance_on_request' => false]);
+        $id = $this->placeKhqrOrder();
+        $this->travel(16)->minutes();
+        config(['shop.maintenance_on_request' => true]);
+
+        $this->get('/up')->assertOk();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'pending']);
+        $this->assertSame(3, $this->variant->fresh()->stock_quantity);
+
+        $this->getJson('/api/v1/ping')->assertOk();
+        $this->assertDatabaseHas('orders', ['id' => $id, 'status' => 'cancelled']);
+        $this->assertSame(5, $this->variant->fresh()->stock_quantity);
+
+        $previous = Cache::get('maintenance:last-run:khqr-expire');
+        $this->assertNotNull($previous);
+        $this->travel(2)->minutes();
+        $this->getJson('/api/v1/ping')->assertOk();
+        $this->assertNotSame($previous, Cache::get('maintenance:last-run:khqr-expire'));
+        $this->assertSame(5, $this->variant->fresh()->stock_quantity);
+    }
+
     public function test_the_housekeeping_command_cancels_unpaid_orders_only_after_the_time(): void
     {
         $late = $this->placeKhqrOrder(1);
