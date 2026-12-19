@@ -973,3 +973,19 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Closed Bakong QRs on orders placed within 48 hours get up to two negative checks spaced at least 15 minutes apart, starting five minutes after expiry and closure. The scheduler reserves at most 20 of the shared 95 daily checks for this work. Checks are best effort under these limits. Review late and additional receipts against the bank before any manual refund. No automated money movement.
 - Deploy the API first. Until the staff UI is updated, manual confirmation with multiple QRs returns 422. The updated dialog submits payment_id with the note. No migration or extra scheduled task required.
 - Automatic cancellation rechecks pending status under lock. A completed physical return on a mixed order preserves access to its ebooks.
+
+## 2026-12-19 — Phase 2 local payment and Telegram regression checks
+
+- Backend #183 (412ed1a) passed 275 tests with 1,944 assertions across Payments, Orders, Returns, Telegram, Notifications, Credit, Rewards, customer Telegram updates and payment unit tests. The wallet concurrency test requires a loopback host. After its Unix socket guard failed, the full selection passed on isolated PostgreSQL at 127.0.0.1 with the guard unchanged.
+- Frontend #211 (d1f155f) passed 76 tests in eight files with `npm test -- --maxWorkers=3 khqr telegram src/pages/checkout`. Three additional tests against the local demo API passed, including cash-on-delivery checkout and cancellation.
+- Local `php artisan schedule:list` lists `payments:expire-khqr` every minute. Tests covered Telegram QR status, staff payment selection, expiry, stock restoration and staff alerts for late or duplicate payments using simulated bank responses.
+- Both revisions matched remote main and passed CI. Vercel production deployment 8677271313 succeeded at 23:19:31 UTC on December 18, before #183 merged at 23:22:57 UTC. The backend-first rollout cannot be confirmed. GitHub lists no deployment for 412ed1a and the proxy blocked the Render health request (403).
+- Open: verify the active API revision and scheduler in Render. Neither remote had a staging branch. Run demo checkout and staff currency selection on confirmed staging. The staging guide disables Telegram, so an end-to-end bot check requires a separate test bot and isolated chat. No production checkout or real payment was attempted.
+
+## 2026-12-19 — Phase 2 follow-up on free Render maintenance
+
+- The owner's Render Deploys screenshot confirms 412ed1a deployed. It predates this fix. Free Render relies on API traffic with RUN_MAINTENANCE_ON_REQUEST enabled. The uptime monitor's /up route skips maintenance.
+- Reproduced a stale KHQR run timestamp on isolated local staging. A successful command retained the ten-minute retry lock. Release the lock after completion within its lease so the next due request can run. Exceptions retain the retry delay. This affects all request-driven tasks.
+- The regression failed before the change and passed afterward. It checks /up, cancellation, exactly one stock restoration and a subsequent run. The backend selection passed 258 tests including maintenance, payments, Telegram, orders, returns and notifications. The focused test passed again with 14 assertions after strengthening the timestamp check. Pint passed.
+- Local staging used a separate PostgreSQL database, demo data and simulated payments. Chromium checkout completed in KHR, with the USD alternative closed. Two API pings advanced the KHQR timestamp from 16:16:41 to 16:17:47 UTC with a fresh cache prefix.
+- Pending owner rollout: deploy the fix and verify the production run timestamp as described in docs/DEPLOYMENT.md. Hosted staging and a separate Telegram test bot were unavailable. Telegram coverage used automated tests only.

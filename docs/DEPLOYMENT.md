@@ -125,6 +125,24 @@ cache is `file`, every job also runs once after an instance restart; they are cl
 response: they are reported (Sentry) and the job is retried after 10 minutes. Leave the setting off wherever a real
 scheduler runs (Railway). The first request after turning it on runs every job once to clear any backlog.
 
+#### Verify KHQR housekeeping on free Render
+
+Check that the active web service has `RUN_MAINTENANCE_ON_REQUEST=true`. The `khqr-expire` task
+(`payments:expire-khqr`) is due every minute. Without API traffic it waits for the next request.
+The Deploys page and a green `/up` monitor alone cannot confirm execution.
+
+On an instance with console access, read the timestamp with
+`php artisan tinker --execute="dump(cache()->get('maintenance:last-run:khqr-expire'));"`
+using the same cache as the web process. After at least a minute, let normal API traffic arrive,
+wait for post-response work, and check for a newer timestamp. Check errors if it stalls.
+The timestamp records a completed command call. It does not confirm a specific bank transaction.
+Without console access, use an existing timestamped record of automated expiry or reconciliation
+from that service. Keep customer details and payment references private.
+
+On demo-only staging with test payments, leave a KHQR order unpaid until after expiry,
+request `/api/v1/ping`, then verify cancellation and a single stock restoration.
+Never use a real payment for this check.
+
 ### Email on Render
 Render's free plan blocks outgoing SMTP on ports 25, 465 and 587, and Resend without a verified domain only delivers to
 the Resend account owner. Working free setup: Brevo SMTP on port 2525 with a verified single sender —
