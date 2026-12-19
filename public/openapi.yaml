@@ -14,7 +14,7 @@ info:
 
     ### How sign-in works
     You log in and get a **token**. Send it with every request as `Authorization: Bearer <token>`.
-    Customer tokens last 7 days. Staff tokens last 12 hours and need a code from an authenticator app (2FA).
+    Customer tokens last 7 days. Staff tokens last up to 8 hours (4 for administrators) with a 30-minute idle limit and need a code from an authenticator app (2FA).
 
     ### Errors
     Errors are always JSON: `{"message": "..."}`. Wrong form data gives **422** with an `errors` list.
@@ -45,7 +45,7 @@ components:
       scheme: bearer
       description: |
         Sanctum personal access token. Customer tokens come from `POST /auth/login` (ability `customer`, 7 days);
-        staff tokens from `POST /staff/auth/login` plus a TOTP code (ability `staff`, 12 hours). A token only works on
+        staff tokens from `POST /staff/auth/login` plus a TOTP code (ability `staff`). A token only works on
         its own side of the API. On this page, the *Sign in as demo customer* button fills it in for you.
   parameters:
     Id:
@@ -2886,6 +2886,8 @@ paths:
     post: { tags: [Staff auth], summary: 'Confirm with a code to enable 2FA', responses: { '200': { description: Enabled } } }
   /staff/auth/me:
     get: { tags: [Staff auth], summary: 'Current staff member', responses: { '200': { description: Staff } } }
+  /staff/auth/activity:
+    post: { tags: [Staff auth], summary: 'Record staff workspace activity without extending absolute expiry', responses: { '204': { description: Activity recorded }, '401': { description: Sign in again } } }
   /staff/auth/logout:
     post: { tags: [Staff auth], summary: 'Revoke the current token', responses: { '200': { description: Logged out } } }
   /staff/auth/forgot-password:

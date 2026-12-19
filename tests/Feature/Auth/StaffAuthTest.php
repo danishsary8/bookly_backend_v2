@@ -140,21 +140,65 @@ class StaffAuthTest extends TestCase
         $this->assertSame(1, $attemptsDuringVerification, 'Attempt count must be incremented before verifying the code to prevent race conditions.');
     }
 
-    public function test_staff_tokens_expire_after_12_hours(): void
+    public function test_staff_tokens_expire_after_eight_hours(): void
     {
         $this->freezeSecond(); // the expiry is compared to the second; a slow run must not tick past it
         StaffUser::factory()->withTwoFactor(self::SECRET)->create(['email' => 's@shop.test', 'password_hash' => 'secret123']);
         $challenge = $this->postJson('/api/v1/staff/auth/login', ['email' => 's@shop.test', 'password' => 'secret123'])->json('challenge_token');
 
         $response = $this->postJson('/api/v1/staff/auth/two-factor/challenge', ['challenge_token' => $challenge, 'code' => $this->code()])->assertOk();
-        $this->assertSame(now()->addHours(12)->toIso8601String(), $response->json('expires_at'));
+        $this->assertSame(now()->addHours(8)->toIso8601String(), $response->json('expires_at'));
 
-        $this->travel(11)->hours();
+        $this->travel(29)->minutes();
         $this->withToken($response->json('token'))->getJson('/api/v1/__test/staff')->assertOk();
-
         $this->app['auth']->forgetGuards();
-        $this->travel(2)->hours();
+        $this->travel(1)->minute();
         $this->withToken($response->json('token'))->getJson('/api/v1/__test/staff')->assertUnauthorized();
+    }
+
+    public function test_admin_sessions_have_a_four_hour_limit_even_with_recent_activity(): void
+    {
+        $this->freezeSecond();
+        StaffUser::factory()->admin()->create(['email' => 'admin@shop.test', 'password_hash' => 'secret123']);
+        $response = $this->postJson('/api/v1/staff/auth/login', ['email' => 'admin@shop.test', 'password' => 'secret123'])->assertOk();
+        $this->assertSame(now()->addHours(4)->toIso8601String(), $response->json('expires_at'));
+        $this->travel(239)->minutes();
+        StaffUser::firstOrFail()->tokens()->update(['last_used_at' => now()]);
+        $this->withToken($response->json('token'))->getJson('/api/v1/staff/auth/me')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->travel(1)->minute();
+        $this->withToken($response->json('token'))->getJson('/api/v1/staff/auth/me')->assertUnauthorized();
+    }
+
+    public function test_staff_activity_extends_idle_window_but_expired_sessions_cannot_resume(): void
+    {
+        $staff = StaffUser::factory()->withTwoFactor()->create();
+        $token = $staff->createToken('device', $staff->tokenAbilities())->plainTextToken;
+        $this->travel(25)->minutes();
+        $this->withToken($token)->postJson('/api/v1/staff/auth/activity')->assertNoContent();
+        $this->app['auth']->forgetGuards();
+        $this->travel(20)->minutes();
+        $this->withToken($token)->getJson('/api/v1/__test/staff')->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->travel(10)->minutes();
+        $this->withToken($token)->postJson('/api/v1/staff/auth/activity')->assertUnauthorized();
+    }
+
+    public function test_old_long_lived_staff_tokens_obey_the_new_cap_and_idle_sessions_are_hidden(): void
+    {
+        config(['auth.staff_token_hours' => 12]);
+        $staff = StaffUser::factory()->withTwoFactor()->create();
+        $legacy = $staff->createToken('old', $staff->tokenAbilities(), now()->addHours(12));
+        $this->travel(8)->hours();
+        $legacy->accessToken->forceFill(['last_used_at' => now()])->save();
+        $this->withToken($legacy->plainTextToken)->getJson('/api/v1/__test/staff')->assertUnauthorized();
+
+        $staff->createToken('idle', $staff->tokenAbilities());
+        $this->travel(31)->minutes();
+        $current = $staff->createToken('current', $staff->tokenAbilities());
+        $this->app['auth']->forgetGuards();
+        $this->withToken($current->plainTextToken)->getJson('/api/v1/staff/sessions')
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.device', 'current');
     }
 
     public function test_admin_only_routes_reject_regular_staff(): void

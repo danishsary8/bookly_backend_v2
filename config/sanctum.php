@@ -50,6 +50,9 @@ return [
     |
     */
 
+    // AppServiceProvider tracks customer requests and only explicit staff activity.
+    'last_used_at' => false,
+
     'expiration' => env('SANCTUM_EXPIRATION', 60 * 24 * 7),
 
     /*

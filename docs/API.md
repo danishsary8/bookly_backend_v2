@@ -78,7 +78,8 @@ Customer `verified` = email **or** phone proven. Unverified customers can log in
 | Method | Path | Body | Notes |
 | --- | --- | --- | --- |
 | POST | /staff/auth/login | email, password | 2FA on: `{two_factor_required: true, challenge_token}`. 2FA off: token + `two_factor_setup_required: true` |
-| POST | /staff/auth/two-factor/challenge | challenge_token, code | returns token (valid 12 hours, `STAFF_TOKEN_HOURS`). Challenge valid 5 min, single use. 5 wrong codes on the account (from any IP) = 429 for 15 min |
+| POST | /staff/auth/two-factor/challenge | challenge_token, code | returns token (up to 8 hours for staff, 4 for admins, 30 minutes idle). Challenge valid 5 min, single use. 5 wrong codes on the account (from any IP) = 429 for 15 min |
+| POST | /staff/auth/activity | auth, empty body. Record workspace input. Returns 204. Rejects expired sessions with 401. Polls and ordinary API calls do not extend idle time. |
 | POST | /staff/auth/two-factor/setup | — | auth; returns `secret` + `otpauth_uri` (render as QR) |
 | POST | /staff/auth/two-factor/confirm | code | auth; enables 2FA |
 | GET | /staff/auth/me | — | auth |

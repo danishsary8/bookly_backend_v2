@@ -176,7 +176,7 @@
             <summary>Authentication (customers and staff)</summary>
             <ul>
                 <li><strong>Customer:</strong> <code>POST /auth/login</code> with email and password → a token valid for 7 days. Shopping routes also need a verified email.</li>
-                <li><strong>Staff:</strong> <code>POST /staff/auth/login</code> → <code>challenge_token</code>, then <code>POST /staff/auth/two-factor/challenge</code> with the 6-digit code from an authenticator app → a token valid for 12 hours.</li>
+                <li><strong>Staff:</strong> <code>POST /staff/auth/login</code> → <code>challenge_token</code>, then <code>POST /staff/auth/two-factor/challenge</code> with the 6-digit code from an authenticator app → a token valid for up to 8 hours (4 for administrators), with a 30-minute inactivity limit.</li>
                 <li>Send the token on every request: <code>Authorization: Bearer &lt;token&gt;</code>.</li>
                 <li>Customer and staff tokens are separate: each only works on its own routes. Log out with <code>POST /auth/logout</code>.</li>
                 <li>Demo: <code>POST /demo/token</code> gives a 2-hour token for the protected demo customer (no password; 10 per hour).</li>

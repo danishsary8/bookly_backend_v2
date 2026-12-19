@@ -4,11 +4,21 @@ namespace App\Http\Controllers\Api\V1\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\StaffLoginHistory;
+use App\Models\StaffUser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class StaffSessionController extends Controller
 {
+    public function activity(Request $request): Response
+    {
+        $token = $request->user()->currentAccessToken();
+        $token->forceFill(['last_used_at' => now()])->save();
+
+        return response()->noContent();
+    }
+
     /** List active sessions (Sanctum personal access tokens) for the current staff user. */
     public function index(Request $request): JsonResponse
     {
@@ -17,6 +27,8 @@ class StaffSessionController extends Controller
 
         $tokens = $user->tokens()
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->where('created_at', '>', now()->subHours($user->sessionHours()))
+            ->whereRaw('COALESCE(last_used_at, created_at) > ?', [now()->subMinutes(StaffUser::IDLE_MINUTES)])
             ->orderByDesc('last_used_at')
             ->orderByDesc('id')
             ->get()

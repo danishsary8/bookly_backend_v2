@@ -1,6 +1,6 @@
 # Bookly account and session guide
 
-Use this guide for access reviews, departures, device loss and credential changes. It describes the defaults in backend `7d00cad` and storefront `d1f155f`. Check the deployed settings separately. The procedures below are for authorized account owners and administrators. Never collect passwords, authenticator codes, QR images or session values in tickets.
+Use this guide for access reviews, departures, device loss and credential changes. It describes the Phase 3 defaults. Check the deployed settings separately. The procedures below are for authorized account owners and administrators. Never collect passwords, authenticator codes, QR images or session values in tickets.
 
 ## Customer sessions
 
@@ -13,17 +13,17 @@ Use this guide for access reviews, departures, device loss and credential change
 
 A member uses the appropriate portal and a password. A new member must enroll an authenticator and confirm a code before using protected staff features. Enrolled members complete a single-use challenge within five minutes. The API checks staff status again at challenge completion. Five wrong codes trigger a 15-minute account limit.
 
-Staff and administrators default to **12 hours from issue** (`STAFF_TOKEN_HOURS`). The global Sanctum lifetime can impose an earlier limit. Check login history and sessions under the staff account. Revoke a specific session, all others or all sessions. Logout revokes the current session. A password reset removes all tokens while preserving enrolled two-factor authentication.
+Staff sessions last **up to eight hours** and administrator sessions **up to four hours** from issue. The global Sanctum lifetime can impose an earlier limit. Check login history and sessions under the staff account. Revoke a specific session, all others or all sessions. Logout revokes the current session. A password reset removes all tokens while preserving enrolled two-factor authentication.
 
 ### Inactivity and browser storage review
 
-The lifetime above is absolute. The last-used time is session history, not an inactivity cutoff. A short absolute lifetime also interrupts active shifts. Until an idle policy is approved, lock the workstation when stepping away and sign out at handover.
+The API checks both the absolute deadline and **30 minutes of inactivity**. It measures idle time from sign-in or the last accepted activity request. Dashboard polling and customer shopping do not count. The browser warns about two minutes before idle expiry. Save unfinished edits promptly and lock your workstation when leaving it.
 
 The frontend keeps separate customer and staff records in localStorage. Same-origin tabs share changes and reloading preserves login. The client checks expiry when reading a token. An authentication failure clears the matching current session. A delayed response for a previous login should leave the replacement session intact. Browser storage is readable by scripts on that origin, so use a dedicated staff browser profile and avoid shared logins.
 
-**Proposed for owner approval.** Consider a 30-minute staff inactivity limit, with a warning before expiry and fresh sign-in afterward. Enforce the limit on the server. Background polling should not keep an unattended session open. Test active shifts, sleeping tabs, concurrent tabs and unsaved work before rollout. Shorter role-specific lifetimes would require separate policy beyond today's shared setting.
+The storefront sends an empty POST to `/staff/auth/activity` for keyboard, pointer, touch or wheel input in a visible workspace, throttled to one request per 30 seconds per tab. It shares the acknowledged time across tabs. Offline input does not extend the deadline. Returning after expiry requires a fresh sign-in. No typed text or pointer coordinates are sent.
 
-For a future browser change, compare today's bearer flow with HttpOnly, Secure cookies. Cookies limit direct script access but require a plan for cross-site hosting, CSRF protection, credentialed requests, logout and concurrent customer/staff sessions. Test both deployed origins and non-browser clients before migration. No policy or storage change is part of this guide.
+For a future browser change, compare today's bearer flow with HttpOnly, Secure cookies. Cookies limit direct script access but require a plan for cross-site hosting, CSRF protection, credentialed requests, logout and concurrent customer/staff sessions. Test both deployed origins and non-browser clients before migration. Keep the existing bearer transport until those deployment and client requirements have been validated.
 
 ## Sensitive actions
 

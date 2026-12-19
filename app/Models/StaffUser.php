@@ -18,6 +18,8 @@ class StaffUser extends Authenticatable
 
     protected $hidden = ['password_hash', 'two_factor_secret', 'support_telegram_user_id'];
 
+    public const IDLE_MINUTES = 30;
+
     public const DEFAULT_PERMISSIONS = [
         'catalog:view',
         'catalog:manage',
@@ -63,6 +65,14 @@ class StaffUser extends Authenticatable
     public function isAdmin(): bool
     {
         return $this->role === StaffRole::Admin;
+    }
+
+    public function sessionHours(): int
+    {
+        // Preserve stricter deployments and cap legacy 12-hour settings.
+        $staffHours = max(1, min(8, config('auth.staff_token_hours')));
+
+        return $this->isAdmin() ? max(1, min(4, $staffHours, config('auth.admin_token_hours'))) : $staffHours;
     }
 
     public function allPermissions(): array

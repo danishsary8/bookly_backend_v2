@@ -31,6 +31,20 @@ class CustomerSessionsTest extends TestCase
         return $this->withToken($token);
     }
 
+    public function test_customer_session_tracks_api_use_and_keeps_its_seven_day_expiry(): void
+    {
+        $this->freezeSecond();
+        $customer = Customer::factory()->create(['password_hash' => 'Secret123', 'email_verified_at' => now()]);
+        $token = $this->signIn($customer->email, self::CHROME_WINDOWS, '203.0.113.7');
+        $expiresAt = now()->addDays(7);
+
+        $this->travel(31)->minutes();
+        $this->as($token)->getJson('/api/v1/me/sessions')->assertOk();
+        $session = $customer->tokens()->sole();
+        $this->assertTrue($session->last_used_at->equalTo(now()));
+        $this->assertTrue($session->expires_at->equalTo($expiresAt));
+    }
+
     public function test_a_customer_sees_each_signed_in_device_with_this_one_marked(): void
     {
         Customer::factory()->create(['email' => 'dara@example.test', 'password_hash' => 'Secret123', 'email_verified_at' => now()]);

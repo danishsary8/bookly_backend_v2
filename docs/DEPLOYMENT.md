@@ -316,7 +316,12 @@ exit
 ```
 
 Log in with `POST /api/v1/staff/auth/login`; the response asks you to set up 2FA with an authenticator app.
-Staff tokens last 12 hours (`STAFF_TOKEN_HOURS`), customer tokens 7 days.
+Deploy the staff activity API before the matching storefront. Refresh staff tabs after rollout.
+Staff sessions are capped at eight hours (`STAFF_TOKEN_HOURS=8`) and administrators at four
+(`ADMIN_TOKEN_HOURS=4`). A lower staff limit also caps administrators. A legacy value of 12
+cannot raise these limits. Both roles expire after 30 minutes without acknowledged workspace
+activity. Existing tokens are checked on their next request. Older clients do not send activity
+and will need to sign in again. Customer tokens still default to seven days. No migration is needed.
 
 ## 9. (Optional) Fill the shop with demo data, once
 

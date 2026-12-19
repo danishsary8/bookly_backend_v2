@@ -18,7 +18,7 @@ trait IssuesTokens
         }
 
         $minutes = $user instanceof StaffUser
-            ? config('auth.staff_token_hours') * 60
+            ? $user->sessionHours() * 60
             : config('sanctum.expiration');
         $expiresAt = $minutes ? now()->addMinutes((int) $minutes) : null;
 
