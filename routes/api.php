@@ -318,6 +318,7 @@ Route::prefix('staff/auth')->group(function () {
     Route::post('/forgot-password', [StaffAuthController::class, 'forgotPassword'])->middleware('throttle:otp-send');
 
     Route::middleware(['auth:sanctum', 'abilities:staff'])->group(function () {
+        Route::post('/activity', [StaffSessionController::class, 'activity']);
         Route::get('/me', [StaffAuthController::class, 'me']);
         Route::post('/logout', [StaffAuthController::class, 'logout']);
         Route::post('/two-factor/setup', [StaffAuthController::class, 'setupTwoFactor']);

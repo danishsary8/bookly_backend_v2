@@ -7,6 +7,7 @@ use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\OrderStatusHistory;
 use App\Models\Payment;
+use App\Models\StaffUser;
 use App\Services\AI\EmbeddingClient;
 use App\Services\AI\FakeEmbeddingClient;
 use App\Services\AI\GeminiEmbeddingClient;
@@ -22,9 +23,13 @@ use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\NotPwnedVerifier;
+use Laravel\Sanctum\Events\TokenAuthenticated;
+use Laravel\Sanctum\PersonalAccessToken;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -50,6 +55,23 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Sanctum::authenticateAccessTokensUsing(static function (PersonalAccessToken $token, bool $valid): bool {
+            if (! $valid || ! ($staff = $token->tokenable) instanceof StaffUser) {
+                return $valid;
+            }
+
+            return $staff->is_active
+                && $token->created_at->gt(now()->subHours($staff->sessionHours()))
+                && ($token->last_used_at ?? $token->created_at)->gt(now()->subMinutes(StaffUser::IDLE_MINUTES));
+        });
+
+        // Staff dashboard polls must not extend an unattended session.
+        Event::listen(TokenAuthenticated::class, static function (TokenAuthenticated $event): void {
+            if (! $event->token->tokenable instanceof StaffUser) {
+                $event->token->forceFill(['last_used_at' => now()])->save();
+            }
+        });
+
         // Dashboard KPIs: any change on the order side makes the next refresh read fresh numbers (owner 2026-11-26).
         foreach ([Order::class, OrderItem::class, OrderStatusHistory::class, Payment::class, OrderReturn::class] as $model) {
             $model::saved(fn () => DashboardCache::bump());
