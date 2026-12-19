@@ -989,3 +989,9 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - The regression failed before the change and passed afterward. It checks /up, cancellation, exactly one stock restoration and a subsequent run. The backend selection passed 258 tests including maintenance, payments, Telegram, orders, returns and notifications. The focused test passed again with 14 assertions after strengthening the timestamp check. Pint passed.
 - Local staging used a separate PostgreSQL database, demo data and simulated payments. Chromium checkout completed in KHR, with the USD alternative closed. Two API pings advanced the KHQR timestamp from 16:16:41 to 16:17:47 UTC with a fresh cache prefix.
 - Pending owner rollout: deploy the fix and verify the production run timestamp as described in docs/DEPLOYMENT.md. Hosted staging and a separate Telegram test bot were unavailable. Telegram coverage used automated tests only.
+
+## 2026-12-19 — Phase 3 account security review
+
+- Added [the account security guide](ACCOUNT_SECURITY.md) covering customer and staff sessions, sensitive changes, browser storage, inactivity, recovery, rotation, staff access and deactivation. Verified all 12 permission names against StaffUser.
+- On backend 7d00cad the two test selections in the guide passed 195 and 21 tests (1,190 assertions total). They cover deactivation, a pending staff challenge, role and permission changes, recovery and device sign-out. Frontend d1f155f passed 74 tests across 10 files.
+- No live accounts, credentials, session lifetimes or storage changed. The proposed inactivity policy and any cookie migration need owner approval. Default settings describe the code, not verified production values.
