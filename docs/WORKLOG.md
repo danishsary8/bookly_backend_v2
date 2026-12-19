@@ -1001,3 +1001,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Staff sessions now last at most eight hours and administrators at most four. Both expire after 30 minutes without acknowledged workspace input. The API checks existing tokens too. Customer tokens keep the seven-day default and ordinary last-use tracking.
 - Dashboard polling does not renew staff activity. The companion storefront calls POST /api/v1/staff/auth/activity. Deploy this API first, then the storefront and refresh existing staff tabs. No migration. Keep the current bearer transport pending the cookie requirements in ACCOUNT_SECURITY.md.
 - Local PHP 8.4 checks passed for Auth, Staff, Admin and Customer (337 tests). The final focused run including legacy sessions, customer expiry, API documentation and OpenAPI passed 28 tests. Pint passed.
+
+## 2026-12-19 — Phase 4 financial controls
+
+- Added [daily financial close](FINANCIAL_CONTROLS.md) and a read-only finance:reconcile command. The report keeps currencies separate and flags unbalanced wallets, missing restorations, paid cancellations, multiple receipts and additional closed-QR receipts.
+- Ran 346 financial, inventory, Telegram and notification tests on isolated PostgreSQL. Final focused run passed 31 tests including two partial mixed refunds and duplicate QR accounting. Pint passed. No production financial records were read or changed.

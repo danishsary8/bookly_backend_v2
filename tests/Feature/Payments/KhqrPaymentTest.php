@@ -17,6 +17,7 @@ use App\Services\Orders\OrderStatusService;
 use App\Services\Payments\Khqr\KhqrBuilder;
 use App\Services\Payments\KhqrPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -167,6 +168,10 @@ class KhqrPaymentTest extends TestCase
         $this->artisan('payments:expire-khqr')->assertSuccessful();
         $this->assertSame('second', $khr->fresh()->raw_response['additional_payment']['hash']);
         $this->assertSame(1, Payment::whereOrderId($id)->whereStatus('succeeded')->count());
+        $this->assertSame(1, Artisan::call('finance:reconcile'));
+        $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame(1, $report['exceptions']['additional_qr_receipts']);
+        $this->assertCount(1, $report['receipts']);
         Notification::assertSentTo(StaffUser::all(), KhqrReviewNotification::class);
         Http::assertSentCount(2);
     }
