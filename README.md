@@ -223,6 +223,7 @@ kept 30 days), and a failed backup sends a Telegram alert.
 - [Live API docs](https://bookly-api-zasc.onrender.com/docs) and the [OpenAPI file](public/openapi.yaml)
 - [docs/API.md](docs/API.md): every endpoint, field by field
 - [Account security guide](docs/ACCOUNT_SECURITY.md) for sessions, permissions, recovery and credential rotation
+- [Security maintenance](docs/SECURITY_MAINTENANCE.md) for data flows, permissions, retention and review dates
 - [docs/RATE_LIMITS.md](docs/RATE_LIMITS.md): every limit and why
 - [docs/PRODUCTION_CHECKLIST.md](docs/PRODUCTION_CHECKLIST.md): what is done and what is left before real customers
 - [docs/KHMER_BOOKS_CSV.md](docs/KHMER_BOOKS_CSV.md): importing Khmer books by CSV
