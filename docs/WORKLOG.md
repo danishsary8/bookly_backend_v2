@@ -1006,3 +1006,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 
 - Added [daily financial close](FINANCIAL_CONTROLS.md) and a read-only finance:reconcile command. The report keeps currencies separate and flags unbalanced wallets, missing restorations, paid cancellations, multiple receipts and additional closed-QR receipts.
 - Ran 346 financial, inventory, Telegram and notification tests on isolated PostgreSQL. Final focused run passed 31 tests including two partial mixed refunds and duplicate QR accounting. Pint passed. No production financial records were read or changed.
+
+## 2026-12-20 — Phase 6 maintenance and access review
+
+- Added [the maintenance guide](SECURITY_MAINTENANCE.md), a data-flow diagram, permission matrix, retention and provider review procedures, reader entitlement rules and an importable calendar. No invitations were sent or access changed.
+- The application selection passed 394 tests across admin, authentication, staff, ebooks, support, export, returns and maintenance. The additional permission matrix test matches both role lists. Verified the first three occurrences of all five calendar rules and local guide links.
