@@ -15,6 +15,7 @@ use App\Services\Credit\CreditWallet;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Returns\ReturnService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Tests\Concerns\BuildsOrders;
@@ -121,6 +122,10 @@ class CreditCheckoutTest extends TestCase
             $this->assertSame(500, $refunded->credit_refund_cents);
             $this->assertSame('5.00', $refunded->storeCreditCoupon->value);
             $this->assertSame($part * 500, app(CreditWallet::class)->balance($this->customer));
+            $this->assertSame(0, Artisan::call('finance:reconcile'));
+            $report = json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame($part * 1000, $report['refund_usd_cents']);
+            $this->assertSame($part * 500, $report['refund_to_wallet_usd_cents']);
         }
         $this->assertSame(OrderStatus::Returned, $order->fresh()->status);
     }
