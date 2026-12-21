@@ -1,4 +1,4 @@
-name: Bookly availability probe
+name: Bookly preview check
 on:
   push:
     branches: [diagnostics/bookly-availability]
@@ -6,29 +6,15 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
     steps:
-      - name: Check public Bookly endpoints
+      - name: Check preview homepage and snapshot
         run: |
-          summary="$GITHUB_STEP_SUMMARY"
-          base=https://bookly-api-zasc.onrender.com
-          probe_url() {
-            local label=$1 result
-            shift
-            result=$(curl --silent --show-error --max-time 75 --output /dev/null --write-out 'HTTP %{http_code} in %{time_total}s' "$@") || true
-            echo "::notice::$label $result"
-          }
-          probe_url BASELINE "$base/up"
-          for minute in $(seq 1 18); do sleep 60; done
-          for probe in HEAD GET PING; do
-            case "$probe" in
-              HEAD) args=(--head "$base/up");;
-              GET) args=("$base/up");;
-              PING) args=("$base/api/v1/ping");;
-            esac
-            result=$(curl --silent --show-error --max-time 75 --output /dev/null --write-out 'HTTP %{http_code} in %{time_total}s' "${args[@]}") || true
-            printf '%s %s\n' "$probe" "$result" | tee -a "$summary"
-            echo "::notice::$probe $result"
+          base=https://bookly-frontend-git-fix-faster-e820e6-danishs-projects-79a48970.vercel.app
+          for path in / /home-books.json; do
+            result=$(curl -sS --max-time 25 -o /tmp/bookly-response -w '%{http_code} %{content_type} %{time_total}s' "$base$path")
+            echo "::notice::$path $result"
+            if [[ "$path" == /home-books.json && "$result" == 200* ]]; then
+              count=$(jq -e 'if type=="array" then length else error("Expected an array") end' /tmp/bookly-response)
+              echo "::notice::Snapshot book count: $count"
+            fi
           done
-          sleep 10
-          probe_url FOLLOWUP "$base/up"
