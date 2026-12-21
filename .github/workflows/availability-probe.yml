@@ -6,7 +6,7 @@ permissions: {}
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 25
     steps:
       - name: Check public production snapshot
         run: |
@@ -20,31 +20,32 @@ jobs:
         run: |
           npm install --no-save playwright
           npx playwright install chromium
+          for minute in $(seq 1 18); do sleep 60; done
           node --input-type=module <<'JS'
           import { chromium } from 'playwright';
           const browser = await chromium.launch();
+          const start = Date.now();
+          const isBooks = r => new URL(r.url()).pathname === '/api/v1/books';
           try {
-            for (const host of ['booklykh.vercel.app', 'bookly.site']) {
-              const page = await browser.newPage();
-              let intercepted = 0;
-              await page.route('https://bookly-api-zasc.onrender.com/**', async route => {
-                intercepted++;
-                await new Promise(resolve => setTimeout(resolve, 20_000));
-                await route.abort().catch(() => {});
-              });
-              try {
-                const start = Date.now();
-                await page.goto('https://' + host, {waitUntil: 'domcontentloaded', timeout: 15000});
-                const book = page.locator('#home-hero-title').locator('xpath=ancestor::section').locator('.hero-caption a').first();
-                await book.waitFor({timeout: 10000});
-                const cover = page.locator('.hero-front img').first();
-                await cover.waitFor({timeout: 5000});
-                await cover.evaluate(img => img.decode());
-                console.log('::notice::' + host + ' first title and decoded cover in ' + (Date.now()-start) + ' ms, held API requests: ' + intercepted);
-              } catch (error) {
-                console.log('::notice::' + host + ' browser check failed: ' + error.message.split('\n')[0]);
-                process.exitCode = 1;
-              } finally { await page.close(); }
-            }
+            const page = await browser.newPage();
+            page.on('response', r => {
+              if (isBooks(r)) console.log('::notice::Live books HTTP ' + r.status() + ' at ' + (Date.now()-start) + ' ms');
+            });
+            const live = page.waitForResponse(r => isBooks(r) && r.ok(), {timeout: 105000});
+            live.catch(() => {});
+            await page.goto('https://booklykh.vercel.app', {waitUntil:'domcontentloaded',timeout:20000});
+            const book = page.locator('.hero-caption a').first();
+            await book.waitFor({timeout:12000});
+            await page.locator('.hero-front img').first().evaluate(img => img.decode(), undefined, {timeout:12000});
+            console.log('::notice::First homepage title and cover in ' + (Date.now()-start) + ' ms');
+            await live;
+            const listing = page.waitForResponse(r => isBooks(r) && r.ok(), {timeout: 90000});
+            listing.catch(() => {});
+            await page.goto('https://booklykh.vercel.app/books', {waitUntil:'domcontentloaded'});
+            const catalogue = await (await listing).json();
+            if (!catalogue.data?.length) throw new Error('Empty live catalogue');
+            const card = page.locator('main a[href^="/books/"]').first();
+            await card.waitFor({timeout:15000});
+            console.log('::notice::Catalogue rendered with ' + catalogue.data.length + ' books on page and ' + (catalogue.meta?.total ?? 'unknown') + ' total');
           } finally { await browser.close(); }
           JS
