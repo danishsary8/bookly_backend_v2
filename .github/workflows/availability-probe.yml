@@ -11,8 +11,8 @@ jobs:
         run: |
           base=https://bookly-frontend-git-fix-faster-e820e6-danishs-projects-79a48970.vercel.app
           for path in / /home-books.json; do
-            result=$(curl -sS --max-time 25 -o /tmp/bookly-response -w '%{http_code} %{content_type} %{time_total}s' "$base$path")
-            echo "::notice::$path $result"
+            result=$(curl -sS --max-time 25 -o /tmp/bookly-response -w '%{http_code} %{content_type} %{time_total}s %{redirect_url}' "$base$path")
+            echo "::notice::$path ${result%%\?*}"
             if [[ "$path" == /home-books.json && "$result" == 200* ]]; then
               count=$(jq -e 'if type=="array" then length else error("Expected an array") end' /tmp/bookly-response)
               echo "::notice::Snapshot book count: $count"
