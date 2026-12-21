@@ -1,0 +1,24 @@
+name: Bookly availability probe
+on:
+  push:
+    branches: [diagnostics/bookly-availability]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check public Bookly endpoints
+        run: |
+          summary="$GITHUB_STEP_SUMMARY"
+          base=https://bookly-api-zasc.onrender.com
+          for probe in HEAD GET PING; do
+            case "$probe" in
+              HEAD) args=(--head "$base/up");;
+              GET) args=("$base/up");;
+              PING) args=("$base/api/v1/ping");;
+            esac
+            result=$(curl --silent --show-error --max-time 75 --output /dev/null --write-out 'HTTP %{http_code} in %{time_total}s' "${args[@]}") || true
+            printf '%s %s\n' "$probe" "$result" | tee -a "$summary"
+            echo "::notice::$probe $result"
+          done
