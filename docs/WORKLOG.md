@@ -1018,3 +1018,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 
 - Trash purge keeps rows still protected by PostgreSQL foreign keys and continues purging unrelated eligible rows. Inventory and order history remain intact.
 - Request-driven maintenance treats a nonzero command exit as a failure and uses the existing retry delay.
+
+## Bookly Snap: search by photo (design only, 2026-12-22)
+- Owner approved the concept (name, feature list, screens) and chose Gemini with a test on real covers first.
+- Design written: `docs/superpowers/specs/2026-12-22-bookly-snap-design.md`. Waiting for approval; no feature code.
+- The cover test has not been run: it needs a Gemini key, which the owner will use on their own computer.
