@@ -4,7 +4,9 @@ namespace Tests\Feature\Catalog;
 
 use App\Models\Author;
 use App\Models\Book;
+use App\Models\BookVariant;
 use App\Models\Category;
+use App\Models\InventoryMovement;
 use App\Models\Publisher;
 use App\Models\Series;
 use App\Models\StaffUser;
@@ -192,6 +194,30 @@ class StrictDeleteTest extends TestCase
         $restoreAuthorRes->assertStatus(200)
             ->assertJsonPath('item.id', $author->id);
         $this->assertDatabaseHas('authors', ['id' => $author->id, 'deleted_at' => null]);
+    }
+
+    public function test_purge_continues_when_inventory_history_prevents_deletion(): void
+    {
+        $protected = Book::factory()->create();
+        $variant = BookVariant::factory()->for($protected)->create();
+        $movement = InventoryMovement::create([
+            'book_variant_id' => $variant->id,
+            'change_qty' => 1,
+            'reason' => 'restock',
+        ]);
+
+        $purgeable = Author::factory()->create();
+        $protected->delete();
+        $purgeable->delete();
+        Book::onlyTrashed()->whereKey($protected->id)->update(['deleted_at' => now()->subDays(35)]);
+        Author::onlyTrashed()->whereKey($purgeable->id)->update(['deleted_at' => now()->subDays(35)]);
+
+        $this->artisan('trash:purge')->assertSuccessful();
+
+        $this->assertSoftDeleted($protected);
+        $this->assertModelExists($variant);
+        $this->assertModelExists($movement);
+        $this->assertModelMissing($purgeable);
     }
 
     public function test_purge_trash_command_cleans_up_records_older_than_30_days(): void

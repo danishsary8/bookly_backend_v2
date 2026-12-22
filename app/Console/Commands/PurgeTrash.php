@@ -8,6 +8,8 @@ use App\Models\Category;
 use App\Models\Publisher;
 use App\Models\Series;
 use Illuminate\Console\Command;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 class PurgeTrash extends Command
 {
@@ -46,7 +48,17 @@ class PurgeTrash extends Command
         foreach ($models as $type => $query) {
             $count = 0;
             foreach ($query->get() as $item) {
-                $item->forceDelete();
+                try {
+                    DB::transaction(fn () => $item->forceDelete());
+                } catch (QueryException $e) {
+                    if ((string) $e->getCode() !== '23503') {
+                        throw $e;
+                    }
+
+                    $this->warn("Kept {$type} #{$item->getKey()}: it is still referenced.");
+
+                    continue;
+                }
                 $count++;
             }
             if ($count > 0) {

@@ -22,8 +22,12 @@ class DueMaintenanceTest extends TestCase
         parent::setUp();
 
         Cache::flush();
-        Artisan::command('test:hourly', fn () => Cache::increment('test:hourly-ran'));
-        Artisan::command('test:daily', fn () => Cache::increment('test:daily-ran'));
+        Artisan::command('test:hourly', function (): void {
+            Cache::increment('test:hourly-ran');
+        });
+        Artisan::command('test:daily', function (): void {
+            Cache::increment('test:daily-ran');
+        });
         Artisan::command('test:broken', function () {
             Cache::increment('test:broken-tried');
             throw new RuntimeException('boom');
@@ -132,6 +136,29 @@ class DueMaintenanceTest extends TestCase
         Carbon::setTestNow('2026-10-12 10:42:00'); // lock expired: tried again
         $runner->runDue();
         $this->assertSame(2, Cache::get('test:broken-tried'));
+    }
+
+    public function test_a_nonzero_exit_does_not_mark_a_job_successful(): void
+    {
+        Artisan::command('test:nonzero', function (): int {
+            Cache::increment('test:nonzero-tried');
+
+            return 1;
+        });
+        $task = ['name' => 'nonzero', 'command' => 'test:nonzero', 'parameters' => [], 'cron' => '0 * * * *'];
+        $runner = new DueMaintenance([$task, $this->hourly()]);
+
+        Carbon::setTestNow('2026-10-12 10:30:00');
+        $this->assertSame(['hourly'], $runner->runDue());
+        $this->assertNull(Cache::get('maintenance:last-run:nonzero'));
+
+        Carbon::setTestNow('2026-10-12 10:35:00');
+        $runner->runDue();
+        $this->assertSame(1, Cache::get('test:nonzero-tried'));
+
+        Carbon::setTestNow('2026-10-12 10:41:00');
+        $runner->runDue();
+        $this->assertSame(2, Cache::get('test:nonzero-tried'));
     }
 
     public function test_a_job_that_is_already_running_is_left_alone(): void
