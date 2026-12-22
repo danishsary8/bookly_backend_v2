@@ -1023,3 +1023,4 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Owner approved the concept (name, feature list, screens) and chose Gemini with a test on real covers first.
 - Design written: `docs/superpowers/specs/2026-12-22-bookly-snap-design.md`. Waiting for approval; no feature code.
 - The cover test has not been run: it needs a Gemini key, which the owner will use on their own computer.
+- Replaced the same day: the owner chose our own cover matching in the browser. Current design is in the frontend repository (same path); no backend work is needed.

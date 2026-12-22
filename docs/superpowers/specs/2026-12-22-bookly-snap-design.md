@@ -1,6 +1,7 @@
 # Bookly Snap (search by photo) — design (2026-12-22)
 
-Status: waiting for the owner's approval. No feature code exists yet.
+Status: **replaced** on 2026-12-22. The owner chose our own cover matching, which needs no backend change. The current
+design is in the frontend repository, same path. This version is kept as the fallback if that test fails.
 
 ## Intent
 A shopper has a book in front of them and does not want to type its title, especially in Khmer. They photograph the
