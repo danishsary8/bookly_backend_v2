@@ -1013,3 +1013,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 
 - Added [the maintenance guide](SECURITY_MAINTENANCE.md), a data-flow diagram, permission matrix, retention and provider review procedures, reader entitlement rules and an importable calendar. No invitations were sent or access changed.
 - The application selection passed 394 tests across admin, authentication, staff, ebooks, support, export, returns and maintenance. The additional permission matrix test matches both role lists. Verified the first three occurrences of all five calendar rules and local guide links.
+
+## 2026-12-22 — Runtime bug fixes
+
+- Trash purge keeps rows still protected by PostgreSQL foreign keys and continues purging unrelated eligible rows. Inventory and order history remain intact.
+- Request-driven maintenance treats a nonzero command exit as a failure and uses the existing retry delay.

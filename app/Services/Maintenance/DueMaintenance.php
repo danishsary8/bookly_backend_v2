@@ -83,7 +83,9 @@ class DueMaintenance
         }
 
         try {
-            Artisan::call($task['command'], $task['parameters']);
+            if (Artisan::call($task['command'], $task['parameters']) !== 0) {
+                return false;
+            }
             Cache::forever($lastKey, now()->toIso8601String());
             // Successful jobs follow their cron interval. Keep the retry delay only on failure.
             if (now()->lt($expiresAt)) {
