@@ -29,8 +29,13 @@ final class SentryBeforeSend
 
         $data = $event->getRequest();
         unset($data['cookies'], $data['data'], $data['env']);
-        if (isset($data['headers'])) {
-            $data['headers'] = array_diff_key($data['headers'], array_flip(['authorization', 'cookie', 'x-xsrf-token']));
+        if (isset($data['headers']) && is_array($data['headers'])) {
+            $blocked = ['authorization', 'cookie', 'x-xsrf-token', 'x-telegram-bot-api-secret-token', 'x-reader-device'];
+            $data['headers'] = array_filter(
+                $data['headers'],
+                fn ($key) => ! in_array(strtolower((string) $key), $blocked, true),
+                ARRAY_FILTER_USE_KEY,
+            );
         }
         $event->setRequest($data);
 

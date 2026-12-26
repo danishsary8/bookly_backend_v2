@@ -10,6 +10,7 @@ use App\Models\Series;
 use App\Services\Cart\CartService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CartController extends Controller
 {
@@ -135,12 +136,20 @@ class CartController extends Controller
                     'price_usd' => (string) $variant->price_usd,
                 ];
                 $inCartBookIds[] = $book->id;
-            } catch (\Throwable $e) {
+            } catch (ValidationException $e) {
                 $skipped[] = [
                     'book_id' => $book->id,
                     'title' => $book->title,
                     'series_order' => $book->series_order,
-                    'reason' => $e->getMessage(),
+                    'reason' => collect($e->errors())->flatten()->first() ?? $e->getMessage(),
+                ];
+            } catch (\Throwable $e) {
+                report($e);
+                $skipped[] = [
+                    'book_id' => $book->id,
+                    'title' => $book->title,
+                    'series_order' => $book->series_order,
+                    'reason' => 'Could not add this volume to your cart right now.',
                 ];
             }
         }

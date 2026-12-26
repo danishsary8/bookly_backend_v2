@@ -187,7 +187,7 @@ class StaffNewsletterController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            return response()->json(['message' => 'Failed to send test email: '.$e->getMessage()], 500);
+            return response()->json(['message' => 'Could not send the test email right now. Please check mail settings or try again shortly.'], 503);
         }
 
         $this->auditLogger->custom($admin, 'test_send', $campaign);

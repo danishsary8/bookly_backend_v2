@@ -127,6 +127,14 @@ class TelegramWebhookController extends Controller
                 return $this->reply($chatId, self::SESSION_ENDED, remove: true);
             }
 
+            // Accounts with a verified phone_e164 receive passwordless login OTPs on telegram_chat_id.
+            // Never allow an unconfirmed order_updates link to bind a different Telegram chat to them.
+            if ($customer->phone_e164 !== null && (int) $customer->telegram_chat_id !== $chatId) {
+                $this->links->finish($code, ['status' => 'failed', 'message' => 'Confirm your phone number in account security to change your linked Telegram account.']);
+
+                return $this->reply($chatId, 'This Bookly account already has a verified phone number. Please confirm your phone in Bookly account security before connecting a different Telegram account.', remove: true);
+            }
+
             $customer->update([
                 'telegram_chat_id' => $chatId,
                 'telegram_order_updates' => true,

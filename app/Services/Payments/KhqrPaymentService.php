@@ -148,7 +148,7 @@ class KhqrPaymentService
     /** Test mode only: pays the newest waiting QR with no real money. */
     public function simulate(Order $order): Order
     {
-        if (self::mode() !== 'test') {
+        if (app()->isProduction() || self::mode() !== 'test') {
             throw new NotFoundHttpException;
         }
         $order = $this->refresh($order);
