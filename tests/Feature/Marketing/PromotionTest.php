@@ -4,6 +4,7 @@ namespace Tests\Feature\Marketing;
 
 use App\Models\AdminAuditLog;
 use App\Models\Coupon;
+use App\Models\Customer;
 use App\Models\Offer;
 use App\Models\Order;
 use App\Models\Promotion;
@@ -42,16 +43,48 @@ class PromotionTest extends TestCase
         $this->getJson('/api/v1/promotions/current')->assertOk()->assertJsonPath('data.id', $live->id)->assertJsonPath('data.offer', null);
     }
 
-    public function test_new_year_promotion_requires_the_matching_active_coupon(): void
+    public function test_public_campaigns_only_expose_available_coupon_codes(): void
     {
-        Promotion::factory()->create(['title_en' => 'New Year 2027']);
-        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data', null);
+        $regular = Promotion::factory()->create(['starts_at' => now()->subDays(2)]);
+        $coupon = Coupon::factory()->create([
+            'code' => 'SPRING25',
+            'expires_at' => now()->addDay(),
+            'min_order_amount' => 15,
+        ]);
+        $campaign = Promotion::factory()->create([
+            'title_en' => 'Spring sale',
+            'coupon_id' => $coupon->id,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(2),
+        ]);
 
-        $coupon = Coupon::factory()->create(['code' => 'NEWYEAR27', 'type' => 'percentage', 'value' => '10']);
-        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data.coupon_code', 'NEWYEAR27');
+        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data.id', $campaign->id)
+            ->assertJsonPath('data.coupon_code', 'SPRING25')
+            ->assertJsonPath('data.ends_at', $coupon->expires_at->toIso8601ZuluString());
 
-        $coupon->update(['is_active' => false]);
-        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data', null);
+        $coupon->update(['max_uses' => 1, 'used_count' => 1]);
+        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data.id', $regular->id)
+            ->assertJsonMissingPath('data.coupon_code');
+    }
+
+    public function test_admin_can_switch_campaign_types_but_cannot_publish_private_codes(): void
+    {
+        $public = Coupon::factory()->create();
+        $private = Coupon::factory()->create(['customer_id' => Customer::factory()->create()->id]);
+        $offer = Offer::factory()->create();
+        $this->asToken($this->staffToken(admin: true));
+        $this->getJson('/api/v1/staff/coupons?public_only=1')->assertJsonCount(1, 'data');
+        $this->postJson('/api/v1/staff/promotions', ['title_en' => 'Private', 'coupon_id' => $private->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('coupon_id');
+
+        $id = $this->postJson('/api/v1/staff/promotions', ['title_en' => 'Launch', 'coupon_id' => $public->id])
+            ->assertCreated()->assertJsonPath('data.coupon_code', $public->code)->json('data.id');
+
+        $this->deleteJson("/api/v1/staff/coupons/{$public->id}")->assertConflict();
+        $this->patchJson("/api/v1/staff/promotions/{$id}", ['offer_id' => $offer->id])
+            ->assertUnprocessable()->assertJsonValidationErrors('coupon_id');
+        $this->patchJson("/api/v1/staff/promotions/{$id}", ['offer_id' => $offer->id, 'coupon_id' => null])
+            ->assertOk()->assertJsonPath('data.offer_id', $offer->id)->assertJsonPath('data.coupon_id', null);
     }
 
     public function test_views_and_clicks_are_counted_without_a_login(): void

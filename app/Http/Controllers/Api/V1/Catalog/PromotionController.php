@@ -2,11 +2,8 @@
 
 namespace App\Http\Controllers\Api\V1\Catalog;
 
-use App\Enums\CouponType;
 use App\Http\Controllers\Controller;
-use App\Models\Coupon;
 use App\Models\Promotion;
-use App\Services\Cart\CouponService;
 use App\Services\Offers\LiveOffer;
 use App\Services\Offers\OfferService;
 use Illuminate\Http\JsonResponse;
@@ -19,18 +16,21 @@ class PromotionController extends Controller
 {
     public function current(OfferService $offers): JsonResponse
     {
-        $promotion = Promotion::live()->orderByRaw('starts_at DESC NULLS LAST')->orderByDesc('id')->first();
+        $promotion = Promotion::live()
+            ->where(fn ($query) => $query->whereNull('coupon_id')
+                ->orWhereHas('coupon', fn ($coupon) => $coupon
+                    ->whereNull('customer_id')
+                    ->where('is_active', true)
+                    ->where(fn ($q) => $q->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                    ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                    ->where(fn ($q) => $q->whereNull('max_uses')->orWhereColumn('used_count', '<', 'max_uses'))))
+            ->with('coupon:id,code,expires_at')
+            ->orderByRaw('starts_at DESC NULLS LAST')->orderByDesc('id')->first();
         if ($promotion === null) {
             return response()->json(['data' => null]);
         }
-
-        $newYear = $promotion->title_en === 'New Year 2027';
-        $coupon = $newYear ? Coupon::where('code', CouponService::NEW_YEAR_CODE)->first() : null;
-        if ($newYear && ($coupon === null || $coupon->type !== CouponType::Percentage
-            || (float) $coupon->value !== 10.0 || $coupon->customer_id !== null
-            || $coupon->unusableReason('0.00') !== null)) {
-            return response()->json(['data' => null]);
-        }
+        $coupon = $promotion->coupon;
+        $endsAt = collect([$promotion->ends_at, $coupon?->expires_at])->filter()->min();
 
         // The linked offer's numbers only while that offer is live itself, so the pop-up never promises an ended deal.
         $offer = $promotion->offer_id === null ? null
@@ -48,7 +48,7 @@ class PromotionController extends Controller
             'cta_label_km' => $promotion->cta_label_km,
             'cta_url' => $promotion->cta_url,
             'starts_at' => $promotion->starts_at?->toIso8601ZuluString(),
-            'ends_at' => $promotion->ends_at?->toIso8601ZuluString(),
+            'ends_at' => $endsAt?->toIso8601ZuluString(),
             'offer' => $offer === null ? null : [
                 'id' => $offer->id,
                 'percent_off' => $offer->percentOff,
