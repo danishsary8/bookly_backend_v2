@@ -6,6 +6,7 @@ use App\Enums\CouponType;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\CouponResource;
 use App\Models\Coupon;
+use App\Models\Promotion;
 use App\Services\Admin\AuditLogger;
 use App\Services\Cart\CouponService;
 use Illuminate\Http\JsonResponse;
@@ -22,12 +23,14 @@ class CouponController extends Controller
         $data = $request->validate([
             'q' => ['nullable', 'string', 'max:50'],
             'active' => ['nullable', 'boolean'],
+            'public_only' => ['nullable', 'boolean'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
         return CouponResource::collection(
             Coupon::query()
                 ->with('customer')
+                ->when($request->boolean('public_only'), fn ($q) => $q->whereNull('customer_id'))
                 ->when($data['q'] ?? null, fn ($q, $term) => $q->where('code', 'ilike', '%'.addcslashes($term, '%_').'%'))
                 ->when($request->has('active'), fn ($q) => $q->where('is_active', $request->boolean('active')))
                 ->latest()
@@ -70,6 +73,10 @@ class CouponController extends Controller
     {
         if ($coupon->used_count > 0 || $coupon->orders()->exists()) {
             return response()->json(['message' => 'This coupon has been used, so it cannot be deleted. Set is_active to false instead.'], 409);
+        }
+
+        if (Promotion::where('coupon_id', $coupon->id)->exists()) {
+            return response()->json(['message' => 'Unlink this coupon from its promotions before deleting it.'], 409);
         }
 
         $coupon->delete();

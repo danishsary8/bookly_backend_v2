@@ -19,7 +19,7 @@ class Promotion extends Model
 
     protected $fillable = [
         'title_en', 'title_km', 'body_en', 'body_km', 'image_url', 'cta_label_en', 'cta_label_km', 'cta_url',
-        'offer_id', 'starts_at', 'ends_at', 'is_active',
+        'offer_id', 'coupon_id', 'starts_at', 'ends_at', 'is_active',
     ];
 
     protected $attributes = ['is_active' => false, 'cta_url' => '/books', 'views' => 0, 'clicks' => 0];
@@ -38,6 +38,11 @@ class Promotion extends Model
     public function offer(): BelongsTo
     {
         return $this->belongsTo(Offer::class);
+    }
+
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class);
     }
 
     /** Switched on, started and not ended. */
