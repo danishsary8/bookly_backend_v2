@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers\Api\V1\Catalog;
 
+use App\Enums\CouponType;
 use App\Http\Controllers\Controller;
+use App\Models\Coupon;
 use App\Models\Promotion;
+use App\Services\Cart\CouponService;
 use App\Services\Offers\LiveOffer;
 use App\Services\Offers\OfferService;
 use Illuminate\Http\JsonResponse;
@@ -21,12 +24,21 @@ class PromotionController extends Controller
             return response()->json(['data' => null]);
         }
 
+        $newYear = $promotion->title_en === 'New Year 2027';
+        $coupon = $newYear ? Coupon::where('code', CouponService::NEW_YEAR_CODE)->first() : null;
+        if ($newYear && ($coupon === null || $coupon->type !== CouponType::Percentage
+            || (float) $coupon->value !== 10.0 || $coupon->customer_id !== null
+            || $coupon->unusableReason('0.00') !== null)) {
+            return response()->json(['data' => null]);
+        }
+
         // The linked offer's numbers only while that offer is live itself, so the pop-up never promises an ended deal.
         $offer = $promotion->offer_id === null ? null
             : collect($offers->live())->first(fn (LiveOffer $live) => $live->id === $promotion->offer_id);
 
         return response()->json(['data' => [
             'id' => $promotion->id,
+            ...($coupon ? ['coupon_code' => $coupon->code] : []),
             'title_en' => $promotion->title_en,
             'title_km' => $promotion->title_km,
             'body_en' => $promotion->body_en,

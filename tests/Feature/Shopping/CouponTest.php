@@ -112,6 +112,20 @@ class CouponTest extends TestCase
             ->assertJsonPath('data.discount_usd', '39.98')->assertJsonPath('data.total_before_shipping_usd', '0.00');
     }
 
+    public function test_new_year_coupon_requires_a_first_order(): void
+    {
+        Coupon::factory()->create(['code' => 'NEWYEAR27', 'type' => CouponType::Percentage, 'value' => '10']);
+        $customer = $this->customerWithCart('20.00', 1);
+
+        $this->postJson('/api/v1/cart/coupon/check', ['code' => 'NEWYEAR27'])
+            ->assertOk()->assertJsonPath('data.discount_usd', '2.00');
+
+        $order = Order::factory()->create(['customer_id' => $customer->id, 'status' => OrderStatus::Delivered]);
+        $order->delete();
+        $this->postJson('/api/v1/cart/coupon/check', ['code' => 'NEWYEAR27'])
+            ->assertUnprocessable()->assertJsonValidationErrors('code');
+    }
+
     public function test_coupon_rejections(): void
     {
         Coupon::factory()->create(['code' => 'OFF', 'is_active' => false]);

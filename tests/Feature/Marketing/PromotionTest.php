@@ -3,6 +3,7 @@
 namespace Tests\Feature\Marketing;
 
 use App\Models\AdminAuditLog;
+use App\Models\Coupon;
 use App\Models\Offer;
 use App\Models\Order;
 use App\Models\Promotion;
@@ -39,6 +40,18 @@ class PromotionTest extends TestCase
         $offer->update(['is_active' => false]);
         app(OfferService::class)->forget();
         $this->getJson('/api/v1/promotions/current')->assertOk()->assertJsonPath('data.id', $live->id)->assertJsonPath('data.offer', null);
+    }
+
+    public function test_new_year_promotion_requires_the_matching_active_coupon(): void
+    {
+        Promotion::factory()->create(['title_en' => 'New Year 2027']);
+        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data', null);
+
+        $coupon = Coupon::factory()->create(['code' => 'NEWYEAR27', 'type' => 'percentage', 'value' => '10']);
+        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data.coupon_code', 'NEWYEAR27');
+
+        $coupon->update(['is_active' => false]);
+        $this->getJson('/api/v1/promotions/current')->assertJsonPath('data', null);
     }
 
     public function test_views_and_clicks_are_counted_without_a_login(): void
