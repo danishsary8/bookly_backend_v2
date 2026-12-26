@@ -46,6 +46,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        throw new RuntimeException('Restore the pre-migration backup to undo the Comics catalogue consolidation.');
+        // One-way data migration. Reversing it here could undo catalogue and offer edits made after deployment.
+        // Use a pre-migration backup to recover the original catalogue data.
     }
 };
