@@ -37,7 +37,7 @@ class StarterCategories
             'cooking' => 'Cooking', 'travel' => 'Travel', 'true-crime' => 'True crime',
         ]],
         'comics-manga' => ['name' => 'Comics & manga', 'icon' => 'zap', 'children' => [
-            'manga' => 'Manga', 'marvel' => 'Marvel', 'dc-comics' => 'DC', 'manhwa-webtoon' => 'Manhwa & webtoon', 'graphic-novels' => 'Graphic novels',
+            'manga' => 'Manga', 'comics' => 'Comics', 'manhwa-webtoon' => 'Manhwa & webtoon', 'graphic-novels' => 'Graphic novels',
         ]],
         'kids' => ['name' => 'Kids', 'icon' => 'baby', 'children' => [
             'baby-toddler' => 'Baby & toddler (0–3)', 'picture-books' => 'Picture books (3–7)', 'early-readers' => 'Early readers (5–8)',
