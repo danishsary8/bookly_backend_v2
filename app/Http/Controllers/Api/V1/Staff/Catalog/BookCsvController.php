@@ -204,11 +204,6 @@ class BookCsvController extends Controller
         ];
     }
 
-    private function normalizeIsbn(string $raw): string
-    {
-        return strtoupper(preg_replace('/[^0-9X]/i', '', $raw));
-    }
-
     public static function sanitizeCell(mixed $value): string
     {
         if ($value === null) {
