@@ -65,6 +65,7 @@ return [
     'coupon_expired' => 'This coupon has expired.',
     'coupon_used_up' => 'This coupon has reached its usage limit.',
     'coupon_min_order' => 'Order subtotal must be at least :amount.',
+    'coupon_first_order' => 'This coupon is available on your first order only.',
     'coupon_already_used' => 'You have already used this coupon.',
     'coupon_empty_cart' => 'Add items to your cart before using a coupon.',
     'current_password_incorrect' => 'Current password is incorrect.',

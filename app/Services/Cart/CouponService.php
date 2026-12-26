@@ -9,6 +9,8 @@ use Illuminate\Validation\ValidationException;
 
 class CouponService
 {
+    public const NEW_YEAR_CODE = 'NEWYEAR27';
+
     /** The answer for a code that doesn't exist (the only refusal that counts as a guess for the coupon lock), in the customer's language. */
     public static function notFoundMessage(): string
     {
@@ -49,6 +51,11 @@ class CouponService
 
         if ($alreadyUsed) {
             $fail(__('messages.coupon_already_used'));
+        }
+
+        if ($coupon->code === self::NEW_YEAR_CODE && $customer->orders()->withTrashed()
+            ->where('status', '!=', OrderStatus::Cancelled->value)->exists()) {
+            $fail(__('messages.coupon_first_order'));
         }
 
         return ['coupon' => $coupon, 'discount_cents' => $coupon->discountCentsFor($subtotalCents)];
