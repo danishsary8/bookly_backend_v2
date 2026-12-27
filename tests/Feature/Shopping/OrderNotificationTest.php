@@ -17,16 +17,18 @@ class OrderNotificationTest extends TestCase
     {
         $customer = Customer::factory()->create();
         $order = Order::factory()->create(['customer_id' => $customer->id]);
+        $placed = $order->statusHistory()->create(['status' => OrderStatus::Pending]);
         $event = $order->statusHistory()->create(['status' => OrderStatus::Shipped, 'note' => 'Internal']);
         $other = Order::factory()->create()->statusHistory()->create(['status' => OrderStatus::Paid]);
-        $order->statusHistory()->create(['status' => OrderStatus::Pending]);
 
         $path = '/api/v1/order-notifications';
         $this->getJson($path)->assertUnauthorized();
         $this->asToken($customer->createToken('phone', ['customer'])->plainTextToken);
-        $this->getJson($path)->assertOk()->assertJsonCount(1, 'data')
+        $this->getJson($path)->assertOk()->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.id', $event->id)
             ->assertJsonPath('data.0.read', false)
+            ->assertJsonPath('data.1.id', $placed->id)
+            ->assertJsonPath('data.1.status', 'pending')
             ->assertJsonMissingPath('data.0.note');
         $this->postJson("$path/{$other->id}/read")->assertNotFound();
         $this->postJson("$path/{$event->id}/read")->assertNoContent();
