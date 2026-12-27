@@ -1018,3 +1018,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 
 - Trash purge keeps rows still protected by PostgreSQL foreign keys and continues purging unrelated eligible rows. Inventory and order history remain intact.
 - Request-driven maintenance treats a nonzero command exit as a failure and uses the existing retry delay.
+
+## Storefront notification center
+- Added a public feed of live published promotions, excluding unavailable linked discounts.
+- Added a private feed from order status history and idempotent account-level read receipts using the existing notifications table.
+- Added promotion eligibility and order notification request tests. No migrations or changes to order transitions, checkout, or promotion publishing.

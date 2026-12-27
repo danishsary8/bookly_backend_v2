@@ -18,6 +18,26 @@ class PromotionTest extends TestCase
 {
     use ActsAsStaff, RefreshDatabase;
 
+    public function test_announcements_only_list_public_active_campaigns(): void
+    {
+        $regular = Promotion::factory()->create(['starts_at' => now()->subDays(2)]);
+        $coupon = Coupon::factory()->create(['expires_at' => now()->addDay()]);
+        $campaign = Promotion::factory()->create(['coupon_id' => $coupon->id, 'starts_at' => now()->subDay()]);
+        $inactiveOffer = Offer::factory()->create(['is_active' => false]);
+        Promotion::factory()->create(['offer_id' => $inactiveOffer->id]);
+        Promotion::factory()->create(['is_active' => false]);
+        Promotion::factory()->create(['ends_at' => now()->subDay()]);
+        Promotion::factory()->create(['starts_at' => now()->addDay()]);
+        app(OfferService::class)->forget();
+
+        $path = '/api/v1/promotions/announcements';
+        $this->getJson($path)->assertOk()->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.id', $campaign->id)
+            ->assertJsonPath('data.1.id', $regular->id);
+        $coupon->update(['is_active' => false]);
+        $this->getJson($path)->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $regular->id);
+    }
+
     public function test_current_is_the_newest_live_promotion_with_its_live_offer(): void
     {
         $this->getJson('/api/v1/promotions/current')->assertOk()->assertJsonPath('data', null);
