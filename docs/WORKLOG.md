@@ -1023,3 +1023,6 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Added a public feed of live published promotions, excluding unavailable linked discounts.
 - Added a private feed from order status history and idempotent account-level read receipts using the existing notifications table.
 - Added promotion eligibility and order notification request tests. No migrations or changes to order transitions, checkout, or promotion publishing.
+
+## Notification center follow-up
+- Included the existing pending order history event so customers see an update immediately after placing an order.

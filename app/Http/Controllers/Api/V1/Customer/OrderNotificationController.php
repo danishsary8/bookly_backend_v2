@@ -45,7 +45,7 @@ class OrderNotificationController extends Controller
     {
         return OrderStatusHistory::query()
             ->whereHas('order', fn ($order) => $order->where('customer_id', $request->user()->id))
-            ->whereIn('status', ['paid', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'])
+            ->whereIn('status', ['pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'])
             ->where('created_at', '>=', now()->subDays(60));
     }
 

@@ -404,7 +404,7 @@ components:
         id: { type: integer }
         order_id: { type: integer }
         order_number: { type: string }
-        status: { type: string, enum: [paid, processing, shipped, delivered, cancelled, returned] }
+        status: { type: string, enum: [pending, paid, processing, shipped, delivered, cancelled, returned] }
         created_at: { type: string, format: date-time }
         read: { type: boolean }
     Promotion:
