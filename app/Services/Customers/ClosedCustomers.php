@@ -112,6 +112,7 @@ class ClosedCustomers
     {
         DB::transaction(function () use ($customer) {
             $customer->addresses()->delete();
+            $customer->notifications()->where('type', 'storefront_order_read')->delete();
             VerificationToken::where('user_type', 'customer')->where('user_id', $customer->id)->delete();
             $customer->forceFill([
                 'name' => self::ERASED_NAME,

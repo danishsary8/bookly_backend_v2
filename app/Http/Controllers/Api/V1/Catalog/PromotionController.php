@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Promotion;
 use App\Services\Offers\LiveOffer;
 use App\Services\Offers\OfferService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -16,7 +17,35 @@ class PromotionController extends Controller
 {
     public function current(OfferService $offers): JsonResponse
     {
-        $promotion = Promotion::live()
+        $promotion = $this->livePromotions()->first();
+        if ($promotion === null) {
+            return response()->json(['data' => null]);
+        }
+        // Keep the pop-up visible if its linked offer is paused, but omit the offer terms.
+        $offer = $promotion->offer_id === null ? null : collect($offers->live())->firstWhere('id', $promotion->offer_id);
+
+        return response()->json(['data' => $this->payload($promotion, $offer)]);
+    }
+
+    public function announcements(OfferService $offers): JsonResponse
+    {
+        $liveOffers = collect($offers->live())->keyBy('id');
+        $promotions = $this->livePromotions()
+            ->where(fn ($query) => $query->whereNull('offer_id')->orWhereIn('offer_id', $liveOffers->keys()))
+            ->limit(20)->get();
+
+        return response()->json(['data' => $promotions->map(function (Promotion $promotion) use ($liveOffers): array {
+            $offer = $liveOffers->get($promotion->offer_id);
+            $payload = $this->payload($promotion, $offer);
+            $payload['ends_at'] = collect([$payload['ends_at'], $offer?->endsAtIso])->filter()->min();
+
+            return $payload;
+        })]);
+    }
+
+    private function livePromotions(): Builder
+    {
+        return Promotion::live()
             ->where(fn ($query) => $query->whereNull('coupon_id')
                 ->orWhereHas('coupon', fn ($coupon) => $coupon
                     ->whereNull('customer_id')
@@ -25,18 +54,15 @@ class PromotionController extends Controller
                     ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                     ->where(fn ($q) => $q->whereNull('max_uses')->orWhereColumn('used_count', '<', 'max_uses'))))
             ->with('coupon:id,code,expires_at')
-            ->orderByRaw('starts_at DESC NULLS LAST')->orderByDesc('id')->first();
-        if ($promotion === null) {
-            return response()->json(['data' => null]);
-        }
+            ->orderByRaw('starts_at DESC NULLS LAST')->orderByDesc('id');
+    }
+
+    private function payload(Promotion $promotion, ?LiveOffer $offer): array
+    {
         $coupon = $promotion->coupon;
         $endsAt = collect([$promotion->ends_at, $coupon?->expires_at])->filter()->min();
 
-        // The linked offer's numbers only while that offer is live itself, so the pop-up never promises an ended deal.
-        $offer = $promotion->offer_id === null ? null
-            : collect($offers->live())->first(fn (LiveOffer $live) => $live->id === $promotion->offer_id);
-
-        return response()->json(['data' => [
+        return [
             'id' => $promotion->id,
             ...($coupon ? ['coupon_code' => $coupon->code] : []),
             'title_en' => $promotion->title_en,
@@ -57,7 +83,7 @@ class PromotionController extends Controller
                 'free_delivery' => $offer->freeDelivery,
                 'target_label' => $offer->targetLabel,
             ],
-        ]]);
+        ];
     }
 
     public function view(Promotion $promotion): JsonResponse

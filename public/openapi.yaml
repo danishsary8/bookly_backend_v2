@@ -397,6 +397,16 @@ components:
         name: { type: string }
         description: { type: string, nullable: true }
         books_count: { type: integer }
+    StorefrontOrderUpdate:
+      type: object
+      required: [id, order_id, order_number, status, created_at, read]
+      properties:
+        id: { type: integer }
+        order_id: { type: integer }
+        order_number: { type: string }
+        status: { type: string, enum: [paid, processing, shipped, delivered, cancelled, returned] }
+        created_at: { type: string, format: date-time }
+        read: { type: boolean }
     Promotion:
       type: object
       nullable: true
@@ -2016,6 +2026,17 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/SeasonalCollection' } } } }
+  /promotions/announcements:
+    get:
+      tags: [Catalog]
+      summary: List active public promotions for the notification center
+      security: []
+      responses:
+        '200':
+          description: Up to 20 live promotions with available linked discounts
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/Promotion' } } } }
   /promotions/current:
     get:
       tags: [Catalog]
@@ -2777,6 +2798,24 @@ paths:
           description: Same key repeated — the existing order (header Idempotent-Replayed true)
         '422':
           description: Cart empty or has issues, bad address, coupon or key, or offer_id sent and that offer no longer applies (nothing placed)
+  /order-notifications:
+    get:
+      tags: [Checkout & orders]
+      summary: Recent updates for the verified customer's own orders
+      responses:
+        '200':
+          description: Up to 30 updates from the past 60 days, newest first
+          content:
+            application/json:
+              schema: { type: object, required: [data], properties: { data: { type: array, items: { $ref: '#/components/schemas/StorefrontOrderUpdate' } } } }
+  /order-notifications/{id}/read:
+    post:
+      tags: [Checkout & orders]
+      summary: Mark an order update as read
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /orders:
     get: { tags: [Checkout & orders], summary: 'Your orders (status filter)', responses: { '200': { description: 'Orders (without status_history)', content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/Order' } }, links: { $ref: '#/components/schemas/PageLinks' }, meta: { $ref: '#/components/schemas/PageMeta' } } } } } } } }
   /orders/{id}:

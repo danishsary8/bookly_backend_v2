@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\V1\Customer\DataExportController;
 use App\Http\Controllers\Api\V1\Customer\EmailController;
 use App\Http\Controllers\Api\V1\Customer\NewsletterCustomerController;
 use App\Http\Controllers\Api\V1\Customer\OrderController;
+use App\Http\Controllers\Api\V1\Customer\OrderNotificationController;
 use App\Http\Controllers\Api\V1\Customer\OrderPaymentController;
 use App\Http\Controllers\Api\V1\Customer\OrderRatingController;
 use App\Http\Controllers\Api\V1\Customer\PhoneCodeController;
@@ -143,6 +144,7 @@ Route::get('/publishers', [PublisherController::class, 'index']);
 Route::get('/collections/live', [CollectionController::class, 'live'])->middleware('throttle:catalog');
 Route::get('/collections/{slug}', [CollectionController::class, 'show'])->where('slug', '[a-z0-9-]+')->middleware('throttle:catalog');
 // Promotion pop-up (owner 2026-11-12): the live promotion, and counters for "shown" and "button used".
+Route::get('/promotions/announcements', [PromotionController::class, 'announcements'])->middleware('throttle:catalog');
 Route::get('/promotions/current', [PromotionController::class, 'current'])->middleware('throttle:catalog');
 Route::post('/promotions/{promotion}/view', [PromotionController::class, 'view'])->whereNumber('promotion')->middleware('throttle:30,1');
 Route::post('/promotions/{promotion}/click', [PromotionController::class, 'click'])->whereNumber('promotion')->middleware('throttle:30,1');
@@ -267,6 +269,8 @@ Route::middleware(['auth:sanctum', 'abilities:customer', 'verified.customer'])->
     Route::post('/checkout/preview', [CheckoutController::class, 'preview'])->middleware('throttle:30,1');
     // The shared demo account (docs one-click sign-in) never places, cancels, pays or returns real orders (owner 2026-11-27).
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware(['not.demo', 'throttle:checkout']);
+    Route::get('/order-notifications', [OrderNotificationController::class, 'index'])->middleware('throttle:60,1');
+    Route::post('/order-notifications/{event}/read', [OrderNotificationController::class, 'markRead'])->whereNumber('event')->middleware(['not.demo', 'throttle:60,1']);
     Route::get('/orders', [OrderController::class, 'index']);
     Route::get('/orders/{order}', [OrderController::class, 'show'])->whereNumber('order');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->whereNumber('order')->middleware('not.demo');
