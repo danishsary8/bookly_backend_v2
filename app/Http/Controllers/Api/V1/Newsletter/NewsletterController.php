@@ -22,13 +22,13 @@ class NewsletterController extends Controller
     {
         $data = $request->validate([
             'email' => ['required', 'string', 'email', 'max:190'],
-            'locale' => ['nullable', 'string', 'in:en,km'],
+            'locale' => ['nullable', 'string', 'in:en,km,zh-CN'],
             'turnstile_token' => [new Turnstile($request->ip())],
         ]);
 
         $email = Str::lower(trim($data['email']));
         $locale = $data['locale'] ?? app()->getLocale() ?: 'en';
-        if (! in_array($locale, ['en', 'km'], true)) {
+        if (! in_array($locale, ['en', 'km', 'zh-CN'], true)) {
             $locale = 'en';
         }
 

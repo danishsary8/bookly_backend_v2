@@ -654,7 +654,7 @@ components:
         email_verified: { type: boolean }
         verified: { type: boolean, description: 'Email or phone proven; only verified customers can shop' }
         has_password: { type: boolean }
-        locale: { type: string, enum: [en, km], example: en }
+        locale: { type: string, enum: [en, km, zh-CN], example: en }
         telegram_chat_id: { type: integer, nullable: true, description: 'Telegram chat ID linked to this customer account' }
         telegram_connected: { type: boolean, description: 'True if a Telegram chat ID has been linked' }
         telegram_order_updates: { type: boolean, description: 'True if customer has enabled real-time order notifications on Telegram' }
@@ -2303,7 +2303,7 @@ paths:
     patch:
       tags: [Customer]
       summary: 'Update name, phone, locale (en|km), Telegram order updates or price-drop emails'
-      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 150 }, phone: { type: string, nullable: true, maxLength: 30 }, locale: { type: string, enum: [en, km] }, telegram_order_updates: { type: boolean }, price_drop_alerts: { type: boolean }, cart_reminders: { type: boolean } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, properties: { name: { type: string, maxLength: 150 }, phone: { type: string, nullable: true, maxLength: 30 }, locale: { type: string, enum: [en, km, zh-CN] }, telegram_order_updates: { type: boolean }, price_drop_alerts: { type: boolean }, cart_reminders: { type: boolean } } } } } }
       responses: { '200': { description: Updated, content: { application/json: { schema: { type: object, properties: { data: { $ref: '#/components/schemas/Customer' } } } } } }, '422': { $ref: '#/components/responses/Validation' } }
     delete:
       tags: [Customer]
@@ -3881,7 +3881,7 @@ paths:
               required: [email]
               properties:
                 email: { type: string, format: email }
-                locale: { type: string, enum: [en, km] }
+                locale: { type: string, enum: [en, km, zh-CN] }
                 turnstile_token: { type: string }
       responses:
         '202': { description: Confirmation email sent }
@@ -4000,7 +4000,7 @@ paths:
               required: [subscribed]
               properties:
                 subscribed: { type: boolean }
-                locale: { type: string, enum: [en, km] }
+                locale: { type: string, enum: [en, km, zh-CN] }
       responses:
         '200': { description: Subscription updated }
         '403': { description: Unverified customer }

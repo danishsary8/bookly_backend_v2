@@ -32,7 +32,7 @@ class ProfileController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'max:150'],
             'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
-            'locale' => ['sometimes', 'required', 'string', Rule::in(['en', 'km'])],
+            'locale' => ['sometimes', 'required', 'string', Rule::in(['en', 'km', 'zh-CN'])],
             'telegram_order_updates' => ['sometimes', 'boolean'],
             'price_drop_alerts' => ['sometimes', 'boolean'],
             'cart_reminders' => ['sometimes', 'boolean'],

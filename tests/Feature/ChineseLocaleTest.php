@@ -1,0 +1,52 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Customer;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\App;
+use Tests\TestCase;
+
+class ChineseLocaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_accept_language_zh_cn_sets_chinese_locale_on_customer_routes(): void
+    {
+        $customer = Customer::factory()->create(['locale' => 'en']);
+
+        $response = $this->actingAs($customer, 'sanctum')
+            ->withHeader('Accept-Language', 'zh-CN')
+            ->patchJson('/api/v1/customer/profile', [
+                'locale' => 'zh-CN',
+            ]);
+
+        $response->assertOk()
+            ->assertJsonPath('data.locale', 'zh-CN');
+
+        $customer->refresh();
+        $this->assertSame('zh-CN', $customer->locale);
+        $this->assertSame('zh-CN', $customer->preferredLocale());
+    }
+
+    public function test_chinese_api_messages_and_emails_translate_with_zh_cn_locale(): void
+    {
+        App::setLocale('zh-CN');
+
+        $this->assertSame('你的购物车还是空的。', __('messages.checkout_cart_empty'));
+        $this->assertSame('订单已确认：BK-100', __('mail.order_placed_subject', ['number' => 'BK-100']));
+        $this->assertSame('你好！我是 Bookly 自动助手，有什么可以帮你的？', __('assistant.greeting'));
+        $this->assertSame('已用店铺余额抵扣：5.00 美元。', __('credit.wallet_paid', ['amount' => '5.00']));
+        $this->assertSame('此对话已结束。', __('support.closed'));
+    }
+
+    public function test_zh_cn_lang_files_cover_all_english_keys(): void
+    {
+        foreach (['assistant', 'credit', 'mail', 'messages', 'support', 'telegram_shop', 'validation'] as $file) {
+            $en = require base_path("lang/en/{$file}.php");
+            $zh = require base_path("lang/zh-CN/{$file}.php");
+            $missing = array_diff(array_keys($en), array_keys($zh));
+            $this->assertSame([], $missing, "lang/zh-CN/{$file}.php is missing keys");
+        }
+    }
+}

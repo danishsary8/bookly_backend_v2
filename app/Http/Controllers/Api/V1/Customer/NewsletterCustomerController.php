@@ -55,12 +55,12 @@ class NewsletterCustomerController extends Controller
 
         $data = $request->validate([
             'subscribed' => ['required', 'boolean'],
-            'locale' => ['nullable', 'string', 'in:en,km'],
+            'locale' => ['nullable', 'string', 'in:en,km,zh-CN'],
         ]);
 
         $email = Str::lower(trim($customer->email));
         $locale = $data['locale'] ?? $customer->locale ?? 'en';
-        if (! in_array($locale, ['en', 'km'], true)) {
+        if (! in_array($locale, ['en', 'km', 'zh-CN'], true)) {
             $locale = 'en';
         }
 

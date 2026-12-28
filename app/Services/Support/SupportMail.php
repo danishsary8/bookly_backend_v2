@@ -34,7 +34,7 @@ class SupportMail
             $conversation->save();
         }
         $id = $conversation->id;
-        $locale = $conversation->locale;
+        $locale = $conversation->locale === 'zh' ? 'zh-CN' : $conversation->locale;
         $guest = $conversation->customer_id === null;
         DB::afterCommit(function () use ($email, $id, $locale, $confirmation, $replyBody, $guest) {
             try {

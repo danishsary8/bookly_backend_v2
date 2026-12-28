@@ -74,7 +74,7 @@ class Customer extends Authenticatable implements HasLocalePreference
 
     public function preferredLocale(): string
     {
-        return in_array($this->locale, ['en', 'km'], true) ? $this->locale : 'en';
+        return in_array($this->locale, ['en', 'km', 'zh-CN'], true) ? $this->locale : 'en';
     }
 
     public function getAuthPasswordName(): string
