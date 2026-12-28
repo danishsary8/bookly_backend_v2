@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Customer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\App;
+use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class ChineseLocaleTest extends TestCase
@@ -14,10 +15,10 @@ class ChineseLocaleTest extends TestCase
     public function test_accept_language_zh_cn_sets_chinese_locale_on_customer_routes(): void
     {
         $customer = Customer::factory()->create(['locale' => 'en']);
+        Sanctum::actingAs($customer, ['customer']);
 
-        $response = $this->actingAs($customer, 'sanctum')
-            ->withHeader('Accept-Language', 'zh-CN')
-            ->patchJson('/api/v1/customer/profile', [
+        $response = $this->withHeader('Accept-Language', 'zh-CN')
+            ->patchJson('/api/v1/me', [
                 'locale' => 'zh-CN',
             ]);
 
