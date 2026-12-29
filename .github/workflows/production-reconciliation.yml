@@ -1,0 +1,81 @@
+name: Production financial reconciliation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.ref == 'refs/heads/main'
+    environment: production-reconciliation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress
+
+      - name: Reconcile production balances
+        env:
+          DB_URL: ${{ secrets.RECONCILIATION_DATABASE_URL }}
+          DB_CONNECTION: pgsql
+          APP_ENV: production
+          APP_DEBUG: 'false'
+        shell: bash
+        run: |
+          if [[ -z "$DB_URL" ]]; then
+            echo "::error::The production read-only connection is missing."
+            exit 1
+          fi
+
+          status=0
+          php >/dev/null 2>&1 <<'PHP' || status=$?
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+          $kernel->bootstrap();
+
+          try {
+              $connection = $app->make('db')->connection();
+              $connection->beginTransaction();
+              try {
+                  $connection->statement('SET TRANSACTION READ ONLY');
+                  $connection->statement("SET LOCAL statement_timeout = '60s'");
+                  $output = new Symfony\Component\Console\Output\BufferedOutput();
+                  $status = $kernel->call('finance:reconcile', [], $output);
+                  $report = json_decode($output->fetch(), true, flags: JSON_THROW_ON_ERROR);
+                  if (! in_array($status, [0, 1], true) || ! isset($report['as_of'], $report['exceptions'])) {
+                      throw new RuntimeException('Invalid reconciliation report');
+                  }
+              } finally {
+                  $connection->rollBack();
+              }
+          } catch (Throwable) {
+              exit(2);
+          }
+          exit($status);
+          PHP
+
+          case "$status" in
+            0) echo "Reconciliation completed. No exceptions found." ;;
+            1) echo "::warning::Reconciliation completed. Exceptions require private review." ;;
+            *) echo "::error::Reconciliation could not complete." ;;
+          esac
+          exit "$status"
