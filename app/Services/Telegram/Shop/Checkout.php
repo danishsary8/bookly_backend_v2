@@ -62,7 +62,12 @@ class Checkout
         $lines[] = $quote['shipping_cents'] > 0 ? $chat->t('line_delivery', ['amount' => Money::format($quote['shipping_cents'])]) : $chat->t('line_delivery_free');
         $lines[] = $chat->t('line_total', ['amount' => Money::format($quote['cod_total_cents'])]);
         if (is_array($quote['estimated_delivery'] ?? null)) {
-            $lines[] = $chat->t('line_eta', ['when' => $quote['estimated_delivery'][$chat->locale() === 'km' ? 'delivery_time_km' : 'delivery_time_en']]);
+            $etaKey = match ($chat->locale()) {
+                'km' => 'delivery_time_km',
+                'zh-CN' => 'delivery_time_zh',
+                default => 'delivery_time_en',
+            };
+            $lines[] = $chat->t('line_eta', ['when' => $quote['estimated_delivery'][$etaKey] ?? $quote['estimated_delivery']['delivery_time_en']]);
         }
         if (is_string($quote['shipping_notice'] ?? null)) {
             $lines[] = $quote['shipping_notice'];
