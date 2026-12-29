@@ -30,6 +30,7 @@ class DeliveryController extends Controller
                 'code' => $p['code'],
                 'name_en' => $p['name_en'],
                 'name_km' => $p['name_km'],
+                'name_zh' => $p['name_zh'],
                 'area' => $p['area'],
                 'fee_usd' => $p['fee_usd'],
                 'fee_khr' => $currency->usdToKhr($p['fee_usd']),
@@ -37,6 +38,7 @@ class DeliveryController extends Controller
                 'days_max' => $p['days_max'],
                 'delivery_time_en' => $p['delivery_time_en'],
                 'delivery_time_km' => $p['delivery_time_km'],
+                'delivery_time_zh' => $p['delivery_time_zh'],
             ];
         }, DeliveryArea::allProvinces());
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Services\Orders\DeliveryArea;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\App;
 use Laravel\Sanctum\Sanctum;
@@ -49,5 +50,25 @@ class ChineseLocaleTest extends TestCase
             $missing = array_diff(array_keys($en), array_keys($zh));
             $this->assertSame([], $missing, "lang/zh-CN/{$file}.php is missing keys");
         }
+    }
+
+    public function test_chinese_province_names_resolve_correct_shipping_area_and_estimates(): void
+    {
+        $this->assertSame('phnom_penh', DeliveryArea::forPlace('金边', null));
+        $this->assertSame('phnom_penh', DeliveryArea::detectProvince('金边', null)['code'] ?? null);
+        $this->assertSame('kandal', DeliveryArea::detectProvince('干拉省', null)['code'] ?? null);
+        $this->assertSame('siem_reap', DeliveryArea::detectProvince('暹粒', null)['code'] ?? null);
+        $this->assertSame('preah_sihanouk', DeliveryArea::detectProvince('西港', null)['code'] ?? null);
+        $this->assertSame('mondulkiri', DeliveryArea::detectProvince(null, '蒙多基里省')['code'] ?? null);
+        $this->assertSame('ratanakiri', DeliveryArea::detectProvince('拉达那基里', null)['code'] ?? null);
+
+        $response = $this->getJson('/api/v1/delivery/options')->assertOk();
+        $response->assertJsonFragment([
+            'code' => 'phnom_penh',
+            'name_en' => 'Phnom Penh',
+            'name_km' => 'ភ្នំពេញ',
+            'name_zh' => '金边',
+            'delivery_time_zh' => '当日或次日送达',
+        ]);
     }
 }

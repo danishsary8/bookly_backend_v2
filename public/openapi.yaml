@@ -477,6 +477,7 @@ components:
         days_max: { type: integer, example: 2 }
         delivery_time_en: { type: string, example: '1 working day' }
         delivery_time_km: { type: string, example: '១ ថ្ងៃធ្វើការ' }
+        delivery_time_zh: { type: string, example: '当日或次日送达' }
         earliest_date: { type: string, format: date, example: '2026-10-17' }
         latest_date: { type: string, format: date, example: '2026-10-19' }
         formatted: { type: string, example: '1 working day (Sat, 17 Oct)' }
@@ -486,6 +487,7 @@ components:
         code: { type: string, example: phnom_penh }
         name_en: { type: string, example: Phnom Penh }
         name_km: { type: string, example: ភ្នំពេញ }
+        name_zh: { type: string, example: 金边 }
         area: { type: string, enum: [phnom_penh, provinces] }
         fee_usd: { $ref: '#/components/schemas/Money' }
         fee_khr: { $ref: '#/components/schemas/Riel' }
@@ -493,6 +495,7 @@ components:
         days_max: { type: integer, example: 2 }
         delivery_time_en: { type: string, example: '1 working day' }
         delivery_time_km: { type: string, example: '១ ថ្ងៃធ្វើការ' }
+        delivery_time_zh: { type: string, example: '当日或次日送达' }
     DeliveryOptionsData:
       type: object
       properties:

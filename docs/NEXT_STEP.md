@@ -1,9 +1,10 @@
 # Next step
 
-## Current state (2026-11-23)
+## Current state (2026-12-29)
 
 ### 1. Completed & Live on `main`
-- **Core Platform (Steps 1–10)**: 85+ migrations, full catalog, customer & staff auth (mandatory TOTP 2FA + granular Sanctum permissions), COD & Bakong KHQR payments, returns, verified reviews, coupons, offers, promotions, store credit & referrals, support inbox, AI assistant + semantic search (`pgvector`), and 16 scheduled/opportunistic maintenance tasks.
+- **Core Platform (Steps 1–10)**: 85+ migrations, full catalog, customer & staff auth (mandatory TOTP 2FA + granular Sanctum permissions + staff/admin session limits), COD & Bakong KHQR payments, returns, verified reviews, coupons, offers, promotions, store credit & referrals, support inbox, storefront notification center, Telegram shopping bot, AI assistant + semantic search (`pgvector`), `finance:reconcile` daily financial close, and 16 scheduled/opportunistic maintenance tasks.
+- **Trilingual Storefront & API (`en` / `km` / `zh-CN`)**: Full Simplified Chinese (`zh-CN`) support across customer profile/auth/newsletter locales, `Accept-Language` middleware, localized API/email/assistant/Telegram bot copy, and Chinese Cambodian province detection (`DeliveryArea`).
 - **Ebooks Phase 2 (`feature/ebook-reader`)**: Merged to `main` (`ReaderController`, `PreviewController`, `EbookFileController`, `EbookPages` batch PDF rendering with local master PDF cache, `EbookDevices` 3-device limit & 30-day removal cooldown).
 - **Portal Separation & Operational Guards**: Strict `/admin` vs `/staff` portal login check (`Staff\AuthController`), custom staff permissions on member creation, FIFO preorder allocation fix (`PreorderAllocationService`), cost-price restock guard (`StockController`), and `EmbedBook` dispatch guard.
 

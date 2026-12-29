@@ -25,7 +25,11 @@ class AddAddress
 
             return;
         }
-        $name = $chat->locale() === 'km' ? 'name_km' : 'name_en';
+        $name = match ($chat->locale()) {
+            'km' => 'name_km',
+            'zh-CN' => 'name_zh',
+            default => 'name_en',
+        };
         $buttons = array_map(fn (array $p) => ['text' => $p[$name], 'callback_data' => 'prov:'.$p['code']], DeliveryArea::PROVINCES_LIST);
         $chat->send($chat->t('choose_province'), ['inline_keyboard' => array_chunk($buttons, 3)]);
     }
@@ -37,7 +41,12 @@ class AddAddress
             return;
         }
         $chat->put('new_address', $code);
-        $chat->send($chat->t('address_prompt', ['province' => $province[$chat->locale() === 'km' ? 'name_km' : 'name_en']]));
+        $name = match ($chat->locale()) {
+            'km' => 'name_km',
+            'zh-CN' => 'name_zh',
+            default => 'name_en',
+        };
+        $chat->send($chat->t('address_prompt', ['province' => $province[$name]]));
     }
 
     /** True while the chat is typing a new address (after picking its province). */

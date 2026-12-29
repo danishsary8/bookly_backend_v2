@@ -1032,3 +1032,8 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 - Added `SupportService` / `SupportMail` 2-char `locale` mapping (`zh` <-> `zh-CN`) to fit the existing `support_conversations.locale` column without schema migrations.
 - Added Simplified Chinese translations in `lang/zh-CN.json` and `lang/zh-CN/{assistant,credit,mail,messages,support,telegram_shop,validation}.php`, plus `tests/Feature/ChineseLocaleTest.php`.
 - Verified PHP syntax (`php -l`) and 100% key parity across all 7 `lang/zh-CN/` files locally (PHP 8.4/PostgreSQL PHPUnit & Pint run in GitHub Actions CI on the PR). No database migrations changed.
+
+## 2026-12-29 — Simplified Chinese province matching and delivery estimates
+- Added `name_zh`, `delivery_time_zh`, and Simplified Chinese province keywords for all 25 Cambodian provinces/capital in `DeliveryArea` (`forPlace`, `detectProvince`, `estimate`, `allProvinces`) and `GET /api/v1/delivery/options` (`DeliveryController`, `public/openapi.yaml`), fixing shipping fee calculation when shoppers enter Chinese city/province names (e.g. `金边` -> `$1.50`, `干拉省` -> `$2.00`, `蒙多基里` / `拉达那基里` -> `$3.50`).
+- Updated Telegram shop address picker (`Telegram\Shop\AddAddress`) and checkout ETA (`Telegram\Shop\Checkout`) to display Chinese province names and delivery timeframes when the customer's locale is `zh-CN`.
+- Added regression coverage in `tests/Feature/ChineseLocaleTest.php` and refreshed `docs/NEXT_STEP.md`. No database migrations changed.
