@@ -288,6 +288,7 @@ components:
         offer_id: { type: integer }
         name_en: { type: string }
         name_km: { type: string }
+        name_zh: { type: string, nullable: true }
         quantity: { type: integer }
         limited: { type: boolean }
     Gift:
@@ -296,6 +297,7 @@ components:
         id: { type: integer }
         name_en: { type: string, maxLength: 100 }
         name_km: { type: string, maxLength: 100 }
+        name_zh: { type: string, maxLength: 100, nullable: true }
         image_url: { type: string, nullable: true }
         stock: { type: integer, minimum: 0 }
         is_active: { type: boolean }
@@ -366,6 +368,8 @@ components:
       properties:
         id: { type: integer }
         name: { type: string }
+        name_km: { type: string, nullable: true }
+        name_zh: { type: string, nullable: true }
         slug: { type: string }
         parent_id: { type: integer, nullable: true, description: 'Two levels: null = top-level' }
         sort_order: { type: integer }
@@ -377,6 +381,8 @@ components:
       properties:
         id: { type: integer }
         name: { type: string }
+        name_km: { type: string, nullable: true }
+        name_zh: { type: string, nullable: true }
         slug: { type: string }
         parent_id: { type: integer, nullable: true }
         sort_order: { type: integer }
@@ -416,11 +422,14 @@ components:
         coupon_code: { type: string, description: 'Public coupon code. Omitted for announcements and automatic offers.' }
         title_en: { type: string }
         title_km: { type: string, nullable: true, description: 'Null: the shop shows title_en in Khmer too' }
+        title_zh: { type: string, nullable: true, description: 'Null: the shop shows title_en in Chinese too' }
         body_en: { type: string, nullable: true }
         body_km: { type: string, nullable: true }
+        body_zh: { type: string, nullable: true }
         image_url: { type: string, nullable: true }
         cta_label_en: { type: string, nullable: true, description: 'Null: the shop''s own "Shop now"' }
         cta_label_km: { type: string, nullable: true }
+        cta_label_zh: { type: string, nullable: true }
         cta_url: { type: string, example: '/series/3', description: 'A path inside the shop' }
         starts_at: { type: string, format: date-time, nullable: true }
         ends_at: { type: string, format: date-time, nullable: true }
@@ -714,8 +723,10 @@ components:
         slug: { type: string, example: rainy-season-reads }
         title_en: { type: string }
         title_km: { type: string, nullable: true, description: 'Null: the shop shows title_en in Khmer too' }
+        title_zh: { type: string, nullable: true, description: 'Null: the shop shows title_en in Chinese too' }
         description_en: { type: string, nullable: true }
         description_km: { type: string, nullable: true }
+        description_zh: { type: string, nullable: true }
         ends_at: { type: string, format: date-time, nullable: true }
         books_count: { type: integer, description: Visible books in the collection }
         books: { type: array, items: { $ref: '#/components/schemas/BookCard' } }

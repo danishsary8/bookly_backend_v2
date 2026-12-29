@@ -33,7 +33,7 @@ class SearchSuggestService
         $version = RecommendationService::catalogVersion();
 
         if ($q === '') {
-            $ids = Cache::remember("search-suggest:v{$version}:empty", 600, fn () => [
+            $ids = Cache::remember("search-suggest:v2:{$version}:empty", 600, fn () => [
                 'trending' => $this->log->trending(),
                 'categories' => $this->popularCategories(),
             ]);
@@ -45,7 +45,7 @@ class SearchSuggestService
             return $this->result($q, [], [], [], [], null, []);
         }
 
-        $found = Cache::remember("search-suggest:v{$version}:".hash('sha256', $q), 60, fn () => $this->find($q));
+        $found = Cache::remember("search-suggest:v2:{$version}:".hash('sha256', $q), 60, fn () => $this->find($q));
 
         return $this->result($q, $this->books($found['book_ids']), $found['authors'], $found['categories'], $found['series'], $found['did_you_mean'], []);
     }
@@ -65,7 +65,7 @@ class SearchSuggestService
         return [
             'book_ids' => $bookIds,
             'authors' => $authors,
-            'categories' => $this->named(Category::query(), $q, fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug]),
+            'categories' => $this->categories($q),
             'series' => $this->named(Series::query(), $q, fn (Series $s) => ['id' => $s->id, 'name' => $s->name]),
             'did_you_mean' => $didYouMean,
         ];
@@ -97,6 +97,24 @@ class SearchSuggestService
             ->all();
     }
 
+    private function categories(string $q): array
+    {
+        $like = self::like($q);
+        $prefix = self::escape($q).'%';
+
+        return Category::query()
+            ->where(fn (Builder $w) => $w
+                ->whereRaw("replace(categories.name, chr(8203), '') ILIKE ?", [$like])
+                ->orWhereRaw("replace(coalesce(categories.name_km, ''), chr(8203), '') ILIKE ?", [$like])
+                ->orWhere('categories.name_zh', 'ILIKE', $like))
+            ->orderByRaw('CASE WHEN categories.name ILIKE ? OR categories.name_km ILIKE ? OR categories.name_zh ILIKE ? THEN 0 ELSE 1 END', [$prefix, $prefix, $prefix])
+            ->orderBy('name')
+            ->limit(self::OTHERS)
+            ->get()
+            ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'name_km' => $c->name_km, 'name_zh' => $c->name_zh, 'slug' => $c->slug])
+            ->all();
+    }
+
     private function named(Builder $query, string $q, callable $shape): array
     {
         $table = $query->getModel()->getTable();
@@ -120,7 +138,7 @@ class SearchSuggestService
             ->limit(6)
             ->get()
             ->filter(fn (Category $c) => $c->books_count > 0)
-            ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug])
+            ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'name_km' => $c->name_km, 'name_zh' => $c->name_zh, 'slug' => $c->slug])
             ->values()
             ->all();
     }
@@ -141,7 +159,7 @@ class SearchSuggestService
             $texts = [$book->title, $book->series?->name ?? '', ...$book->authors->pluck('name')->all()];
             foreach ($texts as $text) {
                 foreach (Book::searchWords((string) $text) as $word) {
-                    if (mb_strlen($word) >= 3 && ! Book::isKhmerWord($word)) {
+                    if (mb_strlen($word) >= 3 && ! Book::isKhmerWord($word) && ! Book::isCjkWord($word)) {
                         $vocabulary[$word] = true;
                     }
                 }
@@ -149,7 +167,7 @@ class SearchSuggestService
         }
 
         $corrected = array_map(function (string $word) use ($vocabulary) {
-            if (isset($vocabulary[$word]) || mb_strlen($word) < 3 || Book::isKhmerWord($word)) {
+            if (isset($vocabulary[$word]) || mb_strlen($word) < 3 || Book::isKhmerWord($word) || Book::isCjkWord($word)) {
                 return $word;
             }
             $best = null;

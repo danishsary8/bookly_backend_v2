@@ -88,6 +88,8 @@ class CategoryController extends Controller
     private function treeRules(): array
     {
         return [
+            'name_km' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'name_zh' => ['sometimes', 'nullable', 'string', 'max:100'],
             'parent_id' => ['sometimes', 'nullable', 'integer', Rule::exists('categories', 'id')->whereNull('deleted_at')],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:65535'],
             'icon' => ['sometimes', 'nullable', 'string', 'max:40', 'regex:/^[a-z0-9-]+$/'],

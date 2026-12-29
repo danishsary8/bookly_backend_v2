@@ -17,7 +17,7 @@ class BookCollection extends Model
 
     protected $table = 'collections';
 
-    protected $fillable = ['slug', 'title_en', 'title_km', 'description_en', 'description_km', 'starts_at', 'ends_at', 'is_active', 'position'];
+    protected $fillable = ['slug', 'title_en', 'title_km', 'title_zh', 'description_en', 'description_km', 'description_zh', 'starts_at', 'ends_at', 'is_active', 'position'];
 
     protected $attributes = ['is_active' => false, 'position' => 0];
 

@@ -15,7 +15,7 @@ class Category extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['name', 'slug', 'parent_id', 'sort_order', 'icon'];
+    protected $fillable = ['name', 'name_km', 'name_zh', 'slug', 'parent_id', 'sort_order', 'icon'];
 
     protected function casts(): array
     {

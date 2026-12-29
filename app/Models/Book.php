@@ -189,6 +189,14 @@ class Book extends Model
     }
 
     /**
+     * Checks if a word contains Han (CJK) characters.
+     */
+    public static function isCjkWord(string $word): bool
+    {
+        return (bool) preg_match('/\p{Han}/u', $word);
+    }
+
+    /**
      * Splits what the customer typed into lower-case words, each used as a prefix ("sherlock hol" -> sherlock:*, hol:*),
      * so results appear while typing. Only letters, digits and combining marks are kept, at most 8 words.
      *
@@ -219,10 +227,10 @@ class Book extends Model
     /** A book's category matches by its own name or by its parent's name (books sit in subcategories of "Kids"). */
     private static function whereCategoryOrParent(Builder $category, \Closure $nameMatches): void
     {
-        $category->where(fn ($own) => $nameMatches($own, 'categories.name'))
+        $category->where(fn ($own) => $nameMatches($own, 'categories'))
             ->orWhereIn('categories.parent_id', fn ($parents) => $parents->select('parents.id')->from('categories as parents')
                 ->whereNull('parents.deleted_at')
-                ->where(fn ($named) => $nameMatches($named, 'parents.name')));
+                ->where(fn ($named) => $nameMatches($named, 'parents')));
     }
 
     /**
@@ -231,12 +239,15 @@ class Book extends Model
      */
     private static function whereWordMatches(Builder $q, string $word, bool $many): void
     {
-        if (self::isKhmerWord($word)) {
+        if (self::isKhmerWord($word) || self::isCjkWord($word)) {
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $word);
             $like = "%{$escaped}%";
-            $categoryName = fn ($c, string $column) => $c
-                ->where($column, 'ILIKE', $like)
-                ->orWhereRaw("replace({$column}, chr(8203), '') ILIKE ?", [$like]);
+            $categoryName = fn ($c, string $table) => $c
+                ->where("{$table}.name", 'ILIKE', $like)
+                ->orWhereRaw("replace({$table}.name, chr(8203), '') ILIKE ?", [$like])
+                ->orWhere("{$table}.name_km", 'ILIKE', $like)
+                ->orWhereRaw("replace(coalesce({$table}.name_km, ''), chr(8203), '') ILIKE ?", [$like])
+                ->orWhere("{$table}.name_zh", 'ILIKE', $like);
 
             $q->where('books.title', 'ILIKE', $like)
                 ->orWhereRaw("replace(books.title, chr(8203), '') ILIKE ?", [$like])
@@ -254,9 +265,9 @@ class Book extends Model
         }
 
         $prefix = $word.':*';
-        $categoryName = fn ($c, string $column) => $c
-            ->whereRaw("to_tsvector('english', {$column}) @@ to_tsquery('english', ?)", [$prefix])
-            ->orWhereRaw("to_tsvector('simple', {$column}) @@ to_tsquery('simple', ?)", [$prefix]);
+        $categoryName = fn ($c, string $table) => $c
+            ->whereRaw("to_tsvector('english', {$table}.name) @@ to_tsquery('english', ?)", [$prefix])
+            ->orWhereRaw("to_tsvector('simple', {$table}.name) @@ to_tsquery('simple', ?)", [$prefix]);
         $q->whereRaw("books.search_vector @@ to_tsquery('english', ?)", [$prefix])
             ->orWhereRaw("to_tsvector('simple', books.title) @@ to_tsquery('simple', ?)", [$prefix])
             ->orWhereRaw("to_tsvector('simple', coalesce(books.description, '')) @@ to_tsquery('simple', ?)", [$prefix])
@@ -270,7 +281,7 @@ class Book extends Model
 
     /**
      * Every word must match somewhere: the title or description, an author, the series or a category name.
-     * Khmer words are matched via case-insensitive substring ILIKE using trigram indexes, with U+200B removed.
+     * Khmer and CJK words are matched via case-insensitive substring ILIKE using trigram indexes, with U+200B removed.
      * Latin words use full-text search vectors with prefix matching.
      */
     public function scopeSearch(Builder $query, string $term): Builder
@@ -334,7 +345,7 @@ class Book extends Model
     public const TYPO_SIMILARITY = 0.4;
 
     /**
-     * The words worth a typo fallback: Latin words of 3+ letters (Khmer has its own search; "of", "a" are noise).
+     * The words worth a typo fallback: Latin words of 3+ letters (Khmer/CJK have their own search; "of", "a" are noise).
      *
      * @return list<string>
      */
@@ -347,7 +358,7 @@ class Book extends Model
 
         return array_values(array_filter(
             self::searchWords($term),
-            fn (string $word) => ! self::isKhmerWord($word) && mb_strlen($word) >= 3,
+            fn (string $word) => ! self::isKhmerWord($word) && ! self::isCjkWord($word) && mb_strlen($word) >= 3,
         ));
     }
 
@@ -388,8 +399,8 @@ class Book extends Model
     public function scopeOrderByRelevance(Builder $query, string $term): Builder
     {
         $words = self::searchWords($term);
-        $latinWords = array_values(array_filter($words, fn (string $w) => ! self::isKhmerWord($w)));
-        $khmerWords = array_values(array_filter($words, fn (string $w) => self::isKhmerWord($w)));
+        $latinWords = array_values(array_filter($words, fn (string $w) => ! self::isKhmerWord($w) && ! self::isCjkWord($w)));
+        $substringWords = array_values(array_filter($words, fn (string $w) => self::isKhmerWord($w) || self::isCjkWord($w)));
 
         $sqlParts = [];
         $bindings = [];
@@ -417,8 +428,8 @@ class Book extends Model
             $bindings[] = $any;
         }
 
-        if ($khmerWords !== []) {
-            foreach ($khmerWords as $kw) {
+        if ($substringWords !== []) {
+            foreach ($substringWords as $kw) {
                 $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $kw);
                 $like = "%{$escaped}%";
 
@@ -437,7 +448,9 @@ class Book extends Model
                 $bindings[] = $like;
 
                 $sqlParts[] = "CASE WHEN EXISTS (SELECT 1 FROM book_categories bc JOIN categories c ON c.id = bc.category_id
-                    WHERE bc.book_id = books.id AND (c.name ILIKE ? OR replace(c.name, chr(8203), '') ILIKE ?)) THEN 0.2 ELSE 0.0 END";
+                    WHERE bc.book_id = books.id AND (c.name ILIKE ? OR replace(c.name, chr(8203), '') ILIKE ? OR c.name_km ILIKE ? OR c.name_zh ILIKE ?)) THEN 0.2 ELSE 0.0 END";
+                $bindings[] = $like;
+                $bindings[] = $like;
                 $bindings[] = $like;
                 $bindings[] = $like;
             }
