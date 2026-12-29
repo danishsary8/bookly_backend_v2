@@ -1026,3 +1026,9 @@ Branch: `feature/telegram-shopping`. Design: `docs/superpowers/specs/2026-12-18-
 
 ## Notification center follow-up
 - Included the existing pending order history event so customers see an update immediately after placing an order.
+
+## 2026-12-28 — Simplified Chinese (`zh-CN`) locale support
+- Added `zh-CN` support in `SetAppLocaleFromHeader` (`Accept-Language: zh*` sets `zh-CN` on public/customer routes; staff routes stay `en`), `Customer::preferredLocale()`, `AuthController`, `ProfileController`, `NewsletterController`, `NewsletterCustomerController`, and `public/openapi.yaml`.
+- Added `SupportService` / `SupportMail` 2-char `locale` mapping (`zh` <-> `zh-CN`) to fit the existing `support_conversations.locale` column without schema migrations.
+- Added Simplified Chinese translations in `lang/zh-CN.json` and `lang/zh-CN/{assistant,credit,mail,messages,support,telegram_shop,validation}.php`, plus `tests/Feature/ChineseLocaleTest.php`.
+- Verified PHP syntax (`php -l`) and 100% key parity across all 7 `lang/zh-CN/` files locally (PHP 8.4/PostgreSQL PHPUnit & Pint run in GitHub Actions CI on the PR). No database migrations changed.

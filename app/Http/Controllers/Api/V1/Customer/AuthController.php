@@ -55,7 +55,7 @@ class AuthController extends Controller
             // A contact number for email sign-ups; with Telegram the proven number comes from the bot afterwards.
             'phone' => ['nullable', 'string', 'max:30'],
             'verify_by' => ['nullable', Rule::in(['email', 'telegram'])],
-            'locale' => ['nullable', 'string', Rule::in(['en', 'km'])],
+            'locale' => ['nullable', 'string', Rule::in(['en', 'km', 'zh-CN'])],
             'referral_code' => ['nullable', 'string', 'max:16'],
             'referral_device' => ['nullable', 'string', 'max:64'],
             'turnstile_token' => [new Turnstile($request->ip())],

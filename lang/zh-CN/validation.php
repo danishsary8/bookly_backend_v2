@@ -1,0 +1,62 @@
+<?php
+
+return [
+    'accepted' => '必须同意 :attribute。',
+    'array' => ':attribute 必须是列表。',
+    'between' => [
+        'array' => ':attribute 必须包含 :min 至 :max 项。',
+        'numeric' => ':attribute 必须介于 :min 至 :max 之间。',
+        'string' => ':attribute 长度须为 :min 至 :max 个字符。',
+    ],
+    'boolean' => ':attribute 必须为是或否。',
+    'exists' => '所选 :attribute 无效。',
+    'gte' => [
+        'numeric' => ':attribute 必须大于或等于 :value。',
+        'string' => ':attribute 至少需要 :value 个字符。',
+    ],
+    'integer' => ':attribute 必须是整数。',
+    'present' => '必须提供 :attribute。',
+    'required_if' => '当 :other 为 :value 时，请输入 :attribute。',
+    'required_with' => '当存在 :values 时，请输入 :attribute。',
+    'url' => ':attribute 必须是有效的网址。',
+    'after' => ':attribute 必须晚于 :date。',
+    'confirmed' => '两次输入的 :attribute 不一致。',
+    'date' => ':attribute 不是有效的日期。',
+    'digits' => ':attribute 必须为 :digits 位数字。',
+    'email' => ':attribute 必须是有效的邮箱地址。',
+    'in' => '所选 :attribute 无效。',
+    'max' => [
+        'array' => ':attribute 最多只能包含 :max 项。',
+        'numeric' => ':attribute 不能大于 :max。',
+        'string' => ':attribute 不能超过 :max 个字符。',
+    ],
+    'min' => [
+        'array' => ':attribute 至少需要 :min 项。',
+        'numeric' => ':attribute 不能小于 :min。',
+        'string' => ':attribute 至少需要 :min 个字符。',
+    ],
+    'numeric' => ':attribute 必须是数字。',
+    'regex' => ':attribute 格式无效。',
+    'required' => '请输入 :attribute。',
+    'string' => ':attribute 必须是文本。',
+    'unique' => '该 :attribute 已被使用。',
+    'password' => [
+        'uncompromised' => '此密码曾出现在已知数据泄露记录中，不够安全，请更换其他密码。',
+    ],
+
+    'attributes' => [
+        'name' => '姓名',
+        'email' => '邮箱',
+        'password' => '密码',
+        'password_confirmation' => '确认密码',
+        'current_password' => '当前密码',
+        'phone' => '手机号',
+        'quantity' => '数量',
+        'book_variant_id' => '图书版本',
+        'locale' => '语言',
+        'code' => '验证码',
+        'rating' => '评分',
+        'comment' => '评语',
+        'reason' => '原因',
+    ],
+];

@@ -16,7 +16,7 @@ class SupportService
         $conversation = DB::transaction(function () use ($customer, $input) {
             $conversation = SupportConversation::create([
                 'customer_id' => $customer?->id, 'guest_name' => $customer ? null : $input['name'],
-                'guest_email' => $customer ? null : $input['email'], 'locale' => app()->getLocale(),
+                'guest_email' => $customer ? null : $input['email'], 'locale' => substr(app()->getLocale(), 0, 2),
                 'topic' => $input['topic'] ?? 'other', 'order_id' => $input['order_id'] ?? null,
                 'last_customer_seen_at' => $customer ? now() : null,
             ]);
