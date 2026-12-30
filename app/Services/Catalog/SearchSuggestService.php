@@ -111,7 +111,7 @@ class SearchSuggestService
             ->orderBy('name')
             ->limit(self::OTHERS)
             ->get()
-            ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'name_km' => $c->name_km, 'name_zh' => $c->name_zh, 'slug' => $c->slug])
+            ->map(fn (Category $c) => self::categoryShape($c))
             ->all();
     }
 
@@ -138,9 +138,20 @@ class SearchSuggestService
             ->limit(6)
             ->get()
             ->filter(fn (Category $c) => $c->books_count > 0)
-            ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'name_km' => $c->name_km, 'name_zh' => $c->name_zh, 'slug' => $c->slug])
+            ->map(fn (Category $c) => self::categoryShape($c))
             ->values()
             ->all();
+    }
+
+    private static function categoryShape(Category $c): array
+    {
+        return [
+            'id' => $c->id,
+            'name' => $c->name,
+            ...($c->name_km !== null ? ['name_km' => $c->name_km] : []),
+            ...($c->name_zh !== null ? ['name_zh' => $c->name_zh] : []),
+            'slug' => $c->slug,
+        ];
     }
 
     /**

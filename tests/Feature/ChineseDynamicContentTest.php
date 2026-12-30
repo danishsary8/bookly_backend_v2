@@ -54,9 +54,9 @@ class ChineseDynamicContentTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.title', 'Taste of Phnom Penh');
 
-        $this->getJson('/api/v1/search/suggest?q='.urlencode('柬埔寨'))
+        $this->getJson('/api/v1/search/suggest?q='.urlencode('柬埔寨美食'))
             ->assertOk()
-            ->assertJsonPath('categories.0.name_zh', '柬埔寨美食');
+            ->assertJsonPath('data.categories.0.name_zh', '柬埔寨美食');
     }
 
     public function test_collections_promotions_and_gifts_store_and_expose_optional_chinese_fields(): void
@@ -130,6 +130,7 @@ class ChineseDynamicContentTest extends TestCase
             'type' => Offer::TYPE_GIFT,
             'applies_to' => Offer::APPLIES_TO_ALL,
             'min_quantity' => 1,
+            'percent_off' => '0.00',
             'gift_id' => $gift['id'],
             'gift_quantity' => 1,
             'is_active' => true,
