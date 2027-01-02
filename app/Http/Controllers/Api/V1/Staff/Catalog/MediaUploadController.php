@@ -96,6 +96,9 @@ class MediaUploadController extends Controller
         $filename = (string) Str::uuid().'.'.$ext;
         $folder = 'covers/'.date('Y/m');
         $path = $file->storeAs($folder, $filename, $disk);
+        if ($path === false) {
+            throw new \RuntimeException('Failed to store uploaded media file.');
+        }
 
         $url = Storage::disk($disk)->url($path);
 

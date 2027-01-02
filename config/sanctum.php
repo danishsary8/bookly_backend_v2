@@ -53,7 +53,7 @@ return [
     // AppServiceProvider tracks customer requests and only explicit staff activity.
     'last_used_at' => false,
 
-    'expiration' => env('SANCTUM_EXPIRATION', 60 * 24 * 7),
+    'expiration' => ($exp = env('SANCTUM_EXPIRATION')) !== null && $exp !== '' ? (int) $exp : 60 * 24 * 7,
 
     /*
     |--------------------------------------------------------------------------
