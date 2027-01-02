@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Gift extends Model
 {
-    protected $fillable = ['name_en', 'name_km', 'image_url', 'stock', 'is_active'];
+    protected $fillable = ['name_en', 'name_km', 'name_zh', 'image_url', 'stock', 'is_active'];
 
     protected function casts(): array
     {

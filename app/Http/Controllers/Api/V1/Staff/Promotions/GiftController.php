@@ -44,6 +44,7 @@ class GiftController extends Controller
         return [
             'name_en' => [$required, 'string', 'max:100', 'not_regex:/[<>]/'],
             'name_km' => [$required, 'string', 'max:100', 'not_regex:/[<>]/'],
+            'name_zh' => ['sometimes', 'nullable', 'string', 'max:100', 'not_regex:/[<>]/'],
             'image_url' => ['sometimes', 'nullable', 'url:http,https', 'max:2048'],
             'stock' => [$required, 'integer', 'min:0', 'max:1000000'],
             'is_active' => ['sometimes', 'boolean'],

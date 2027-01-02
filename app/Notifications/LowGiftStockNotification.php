@@ -21,7 +21,17 @@ class LowGiftStockNotification extends Notification
 
     public function toArray(object $notifiable): array
     {
-        return ['gift_id' => $this->gift->id, 'stock_quantity' => $this->gift->stock,
-            'message' => __('messages.low_gift_stock', ['name' => app()->getLocale() === 'km' ? $this->gift->name_km : $this->gift->name_en, 'stock' => $this->gift->stock])];
+        $locale = app()->getLocale();
+        $name = match (true) {
+            $locale === 'zh-CN' && filled($this->gift->name_zh) => $this->gift->name_zh,
+            $locale === 'km' && filled($this->gift->name_km) => $this->gift->name_km,
+            default => $this->gift->name_en,
+        };
+
+        return [
+            'gift_id' => $this->gift->id,
+            'stock_quantity' => $this->gift->stock,
+            'message' => __('messages.low_gift_stock', ['name' => $name, 'stock' => $this->gift->stock]),
+        ];
     }
 }

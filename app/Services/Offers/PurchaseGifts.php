@@ -58,7 +58,7 @@ class PurchaseGifts
             }
 
             return ['id' => $gift->id, 'offer_id' => $offer->id, 'name_en' => $gift->name_en, 'name_km' => $gift->name_km,
-                'quantity' => $offer->gift_quantity, 'limited' => true];
+                'name_zh' => $gift->name_zh, 'quantity' => $offer->gift_quantity, 'limited' => true];
         }
 
         return null;

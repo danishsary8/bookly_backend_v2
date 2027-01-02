@@ -37,7 +37,8 @@ class CollectionController extends Controller
                 ->with(['books' => fn ($q) => $q->withTrashed()])
                 ->when($data['q'] ?? null, fn ($q, $term) => $q->where(fn ($w) => $w
                     ->where('title_en', 'ilike', '%'.addcslashes($term, '%_').'%')
-                    ->orWhere('title_km', 'ilike', '%'.addcslashes($term, '%_').'%')))
+                    ->orWhere('title_km', 'ilike', '%'.addcslashes($term, '%_').'%')
+                    ->orWhere('title_zh', 'ilike', '%'.addcslashes($term, '%_').'%')))
                 ->orderBy('position')->orderByDesc('id')
                 ->paginate($data['per_page'] ?? 25)
                 ->withQueryString()
@@ -112,8 +113,10 @@ class CollectionController extends Controller
             'slug' => [$required, 'string', 'max:120', 'regex:/^[a-z0-9]+(-[a-z0-9]+)*$/', Rule::notIn(self::RESERVED), Rule::unique('collections', 'slug')->ignore($collection)],
             'title_en' => [$required, 'string', 'min:1', 'max:120'],
             'title_km' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'title_zh' => ['sometimes', 'nullable', 'string', 'max:120'],
             'description_en' => ['sometimes', 'nullable', 'string', 'max:300'],
             'description_km' => ['sometimes', 'nullable', 'string', 'max:300'],
+            'description_zh' => ['sometimes', 'nullable', 'string', 'max:300'],
             'starts_at' => ['sometimes', 'nullable', 'date'],
             'ends_at' => ['sometimes', 'nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],

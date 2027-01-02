@@ -18,7 +18,8 @@ class Promotion extends Model
     public const STATUSES = ['live', 'scheduled', 'hidden', 'ended'];
 
     protected $fillable = [
-        'title_en', 'title_km', 'body_en', 'body_km', 'image_url', 'cta_label_en', 'cta_label_km', 'cta_url',
+        'title_en', 'title_km', 'title_zh', 'body_en', 'body_km', 'body_zh', 'image_url',
+        'cta_label_en', 'cta_label_km', 'cta_label_zh', 'cta_url',
         'offer_id', 'coupon_id', 'starts_at', 'ends_at', 'is_active',
     ];
 
